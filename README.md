@@ -1,133 +1,72 @@
-# StockSathi AI — Grocery POS & Inventory Management System
+# StockSathi AI — Grocery POS & Inventory Management
 
-StockSathi AI is a production-grade Grocery POS, Inventory, and Offer Management application engineered with Next.js App Router, TypeScript, Tailwind CSS, and Supabase PostgreSQL.
+A full-stack grocery store management application built with Next.js, TypeScript, and Supabase. StockSathi helps manage products, inventory, billing, discounts, and sales from one dashboard.
 
----
+## Features
 
-## 🌟 Key Features
+* **Dashboard:** Sales summaries, inventory metrics, low-stock alerts, and sales trends.
+* **POS Billing:** Product search, cart management, server-side price calculations, discounts, and printable invoices.
+* **Product Management:** Grocery catalog, SKU tracking, pricing, stock thresholds, and product archiving.
+* **Inventory Ledger:** Stock adjustments, sales deductions, returns, and movement history.
+* **Offers & Discounts:** Percentage discounts, fixed discounts, and Buy X Get Y offers.
+* **Sales History:** Invoice history, revenue summaries, CSV export, and item returns.
+* **AI Grocery Assistant:** Answers inventory and sales questions using available store data. OpenAI-generated answers require an API key.
+* **Multi-Tenant Architecture:** Shop ownership, tenant-aware data access, and database-level isolation design.
+* **Dual Persistence:** Local JSON storage for development and Supabase PostgreSQL integration.
 
-1. **Dashboard**
-   - Live metrics derived directly from stored transactions: Today's Net Sales, Bill Count, Products in Stock, and Low-Stock alerts.
-   - 7-day revenue trend chart via Recharts.
-   - Top-selling products and urgent replenishment suggestions.
-   - No hardcoded numbers or decorative placeholders.
+## Tech Stack
 
-2. **POS Billing**
-   - Instant search across product names, SKUs, and barcodes.
-   - Real-time cart calculation and item quantity management.
-   - Server-validated pricing: cart totals, eligible offers, and extra percentage or fixed discounts are calculated on the server.
-   - Atomic checkout with idempotency protection and printable receipts.
+* Next.js App Router
+* React and TypeScript
+* Tailwind CSS
+* Supabase PostgreSQL and SQL
+* REST API routes
+* Vitest
+* ESLint
 
-3. **Product Catalog**
-   - Manage grocery products with category classification, unit measurements (`kg`, `g`, `l`, `ml`, `pcs`, `pack`, `dozen`), purchase and selling prices, minimum stock alerts, and optional expiry dates.
-   - SKU uniqueness enforcement and barcode lookups.
-   - Product archiving support without breaking historical sale records.
+## Run Locally
 
-4. **Inventory Ledger**
-   - Stock movements for purchases, manual adjustments (with mandatory reason tracking), sales deductions, and returns.
-   - Automatic opening stock entry creation upon product addition.
+Prerequisites: Node.js and npm.
 
-5. **Offers & Discounts Engine**
-   - Supports Percentage discounts, Fixed-amount discounts, and Buy X Get Y deals.
-   - Validation for date intervals, minimum cart purchase amounts, and product-specific restrictions.
-   - Server-enforced eligibility prevents invalid discount stacking.
-
-6. **Sales History & Returns**
-   - Comprehensive audit log with invoice lookup and date range filters.
-   - Gross revenue, discount subtotals, net revenue, and reliable profit estimates (calculated only when cost data exists).
-   - CSV export for external reporting.
-   - Partial or complete item returns with automatic stock restoration and inventory ledger journaling.
-
-7. **AI Grocery Assistant**
-   - Grounded queries answering questions regarding low stock, weekly bestsellers, reorder needs, upcoming expiry dates, and slow-moving items.
-   - Fully functional without an AI API key using server-verified facts; activates OpenAI responses when `OPENAI_API_KEY` is provided.
-   - Read-only assistant design: AI cannot mutate inventory, finalize bills, or activate offers autonomously.
-
-8. **Dual-Persistence Architecture**
-   - **Production:** Supabase PostgreSQL with atomic RPC functions (`finalize_sale`, `adjust_stock`, `return_sale_items`, `create_product_with_opening_stock`) and Row Level Security (RLS).
-   - **Local Development:** Built-in atomic JSON persistence (`.data/stocksathi.json`) when Supabase credentials are not provided. The current storage engine is transparently badged in the UI.
-
----
-
-## 🚀 Quick Start
-
-### 1. Prerequisites
-- Node.js 18.18+ or 20+
-- npm, pnpm, or yarn
-
-### 2. Installation
 ```bash
-git clone <repository_url>
+git clone https://github.com/rashi-agarwal921/stocksathi-ai.git
 cd stocksathi-ai
 npm install
 ```
 
-### 3. Environment Configuration
-Copy `.env.example` to `.env.local`:
+Create a local environment file:
+
 ```bash
-cp .env.example .env.local
+copy .env.example .env.local
 ```
 
-For local development without cloud services, no environment variables are strictly required—the application will start in **Local Development Mode** with sample grocery data seeded.
+Start the development server:
 
-To connect to Supabase:
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-```
-
-To enable AI model natural language answers:
-```env
-OPENAI_API_KEY=your-openai-api-key
-OPENAI_MODEL=gpt-4o-mini
-```
-
-### 4. Running the Development Server
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
 
----
+Open http://localhost:3000.
 
-## 🗄️ Database Setup (Supabase)
+The app supports local development mode without cloud credentials. Supabase and AI features require their respective configuration.
 
-1. Create a project in [Supabase](https://supabase.com).
-2. Open the **SQL Editor** in your Supabase dashboard.
-3. Run the migration script located at [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql).
-4. Run the seed script located at [`supabase/seed.sql`](supabase/seed.sql) to populate demo grocery products and offers.
-5. In your project settings, copy the **Project URL**, **Anon Key**, and **Service Role Key** into `.env.local`.
+## Verification
 
----
-
-## 🧪 Testing & Verification
-
-Run the full automated test suite:
-```bash
-npm run test
-```
-
-Type check:
 ```bash
 npm run typecheck
-```
-
-Lint code:
-```bash
+npm test
 npm run lint
-```
-
-Production build:
-```bash
 npm run build
 ```
 
----
+## Security Notes
 
-## 🔒 Security Architecture
+* Environment files and local data are excluded from Git.
+* Server-side secrets must never be exposed in client-side code.
+* Production deployment requires correct authentication, database configuration, and tenant-isolation verification.
 
-- **Least Privilege:** Supabase service-role keys are strictly server-side and never exposed to the browser.
-- **Row-Level Security:** RLS policies restrict direct public modifications. All mutations are performed via authenticated server endpoints or security-definer RPCs.
-- **Transaction Safety:** POS checkouts lock stock rows (`SELECT ... FOR UPDATE`) in PostgreSQL, preventing overselling under concurrent requests.
-- **Idempotency:** Unique idempotency tokens prevent duplicate charges or double stock deductions on network retries.
+## Project Repository
+
+[GitHub — StockSathi AI](https://github.com/rashi-agarwal921/stocksathi-ai)
+
+*Built as a portfolio project to demonstrate full-stack development, inventory workflows, point-of-sale billing, and database design.*
