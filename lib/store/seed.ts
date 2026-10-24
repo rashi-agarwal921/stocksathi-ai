@@ -1,0 +1,221 @@
+import type { AppState, Offer, Product } from "../domain/types";
+
+// Exclusively for local JSON development mode. This is not an authenticated production identity.
+export const LOCAL_DEMO_SHOP_ID = "00000000-0000-0000-0000-000000000001";
+
+function isoDaysFromNow(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString();
+}
+
+export function demoProducts(): Product[] {
+  const now = new Date().toISOString();
+  const items: Array<Omit<Product, "createdAt" | "updatedAt" | "status">> = [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Demo Whole Wheat Atta 5kg",
+      sku: "DEMO-ATTA-001",
+      barcode: "8901000000011",
+      category: "Staples",
+      unit: "pcs",
+      purchasePrice: 210,
+      sellingPrice: 249,
+      currentStock: 40,
+      minStock: 8,
+      expiryDate: null,
+    },
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Demo Basmati Rice 1kg",
+      sku: "DEMO-RICE-001",
+      barcode: "8901000000028",
+      category: "Staples",
+      unit: "kg",
+      purchasePrice: 95,
+      sellingPrice: 118,
+      currentStock: 25,
+      minStock: 10,
+      expiryDate: null,
+    },
+    {
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Demo Sunflower Oil 1L",
+      sku: "DEMO-OIL-001",
+      barcode: "8901000000035",
+      category: "Oils",
+      unit: "pcs",
+      purchasePrice: 128,
+      sellingPrice: 149,
+      currentStock: 18,
+      minStock: 6,
+      expiryDate: isoDaysFromNow(120).slice(0, 10),
+    },
+    {
+      id: "44444444-4444-4444-8444-444444444444",
+      name: "Demo Toned Milk 500ml",
+      sku: "DEMO-MILK-001",
+      barcode: "8901000000042",
+      category: "Dairy",
+      unit: "pcs",
+      purchasePrice: 24,
+      sellingPrice: 28,
+      currentStock: 36,
+      minStock: 12,
+      expiryDate: isoDaysFromNow(4).slice(0, 10),
+    },
+    {
+      id: "55555555-5555-4555-8555-555555555555",
+      name: "Demo Sugar 1kg",
+      sku: "DEMO-SUGAR-001",
+      barcode: "8901000000059",
+      category: "Staples",
+      unit: "kg",
+      purchasePrice: 42,
+      sellingPrice: 49,
+      currentStock: 50,
+      minStock: 15,
+      expiryDate: null,
+    },
+    {
+      id: "66666666-6666-4666-8666-666666666666",
+      name: "Demo Iodized Salt 1kg",
+      sku: "DEMO-SALT-001",
+      barcode: "8901000000066",
+      category: "Staples",
+      unit: "pcs",
+      purchasePrice: 18,
+      sellingPrice: 24,
+      currentStock: 60,
+      minStock: 20,
+      expiryDate: null,
+    },
+    {
+      id: "77777777-7777-4777-8777-777777777777",
+      name: "Demo Masala Tea 250g",
+      sku: "DEMO-TEA-001",
+      barcode: "8901000000073",
+      category: "Beverages",
+      unit: "pcs",
+      purchasePrice: 88,
+      sellingPrice: 115,
+      currentStock: 14,
+      minStock: 6,
+      expiryDate: isoDaysFromNow(200).slice(0, 10),
+    },
+    {
+      id: "88888888-8888-4888-8888-888888888888",
+      name: "Demo Bath Soap 100g",
+      sku: "DEMO-SOAP-001",
+      barcode: "8901000000080",
+      category: "Personal Care",
+      unit: "pcs",
+      purchasePrice: 22,
+      sellingPrice: 35,
+      currentStock: 3,
+      minStock: 10,
+      expiryDate: null,
+    },
+    {
+      id: "99999999-9999-4999-8999-999999999999",
+      name: "Demo Whole Wheat Bread",
+      sku: "DEMO-BREAD-001",
+      barcode: "8901000000097",
+      category: "Bakery",
+      unit: "pcs",
+      purchasePrice: 32,
+      sellingPrice: 45,
+      currentStock: 8,
+      minStock: 4,
+      expiryDate: isoDaysFromNow(2).slice(0, 10),
+    },
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "Demo Toor Dal 1kg",
+      sku: "DEMO-LENTIL-001",
+      barcode: "8901000000103",
+      category: "Pulses",
+      unit: "kg",
+      purchasePrice: 118,
+      sellingPrice: 142,
+      currentStock: 22,
+      minStock: 8,
+      expiryDate: null,
+    },
+  ];
+
+  return items.map((item) => ({ ...item, status: "active" as const, createdAt: now, updatedAt: now }));
+}
+
+export function demoOffers(): Offer[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      name: "Demo 10% off staples cart",
+      type: "percentage",
+      percentOff: 10,
+      amountOff: null,
+      buyQty: null,
+      getQty: null,
+      appliesToProductId: null,
+      minPurchase: 200,
+      startsAt: isoDaysFromNow(-7),
+      endsAt: isoDaysFromNow(30),
+      active: true,
+      stackable: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      name: "Demo Buy 2 Get 1 Milk",
+      type: "buy_x_get_y",
+      percentOff: null,
+      amountOff: null,
+      buyQty: 2,
+      getQty: 1,
+      appliesToProductId: "44444444-4444-4444-8444-444444444444",
+      minPurchase: null,
+      startsAt: isoDaysFromNow(-2),
+      endsAt: isoDaysFromNow(14),
+      active: true,
+      stackable: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      name: "Demo ₹20 off oil",
+      type: "fixed",
+      percentOff: null,
+      amountOff: 20,
+      buyQty: null,
+      getQty: null,
+      appliesToProductId: "33333333-3333-4333-8333-333333333333",
+      minPurchase: 149,
+      startsAt: isoDaysFromNow(-1),
+      endsAt: isoDaysFromNow(21),
+      active: true,
+      stackable: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+}
+
+export function emptyState(): AppState {
+  return {
+    products: demoProducts(),
+    offers: demoOffers(),
+    sales: [],
+    saleItems: [],
+    movements: [],
+    settings: {
+      storeName: "StockSathi Demo Store",
+      address: "12 Market Road, Local Development",
+      phone: "00000 00000",
+      gstin: "",
+    },
+  };
+}

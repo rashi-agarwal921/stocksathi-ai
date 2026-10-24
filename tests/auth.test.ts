@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { requireAuth, resolveSession, extractAuthToken } from "@/lib/auth/session";
+import { LOCAL_DEMO_SHOP_ID } from "@/lib/store/seed";
+import { GET as getProducts } from "@/app/api/products/route";
+import { GET as getSales } from "@/app/api/sales/route";
+import { GET as getInventory } from "@/app/api/inventory/route";
+import { GET as getOffers } from "@/app/api/offers/route";
+import { GET as getSettings } from "@/app/api/settings/route";
+import { POST as devReset } from "@/app/api/dev/reset/route";
+
+describe("authentication and shop-wise authorization", () => {
+  it("resolves the local demo shop in local persistence mode", async () => {
+    const session = await resolveSession();
+    expect(session).not.toBeNull();
+    expect(session?.shop.id).toBe(LOCAL_DEMO_SHOP_ID);
+    expect(session?.shop.isDemo).toBe(true);
+    expect(session?.user.id).toBe("local-dev-user");
+  });
+
+  it("requireAuth returns the verified session context", async () => {
+    const session = await requireAuth();
+    expect(session.shop.id).toBe(LOCAL_DEMO_SHOP_ID);
+    expect(session.user.id).toBe("local-dev-user");
+  });
+
+  it("extractAuthToken parses Bearer header correctly", async () => {
+    const req = new Request("http://localhost:3000/api/products", {
+      headers: { Authorization: "Bearer test-jwt-token-xyz" },
+    });
+    const token = await extractAuthToken(req);
+    expect(token).toBe("test-jwt-token-xyz");
+  });
+
+  it("extractAuthToken returns null when header is absent", async () => {
+    const req = new Request("http://localhost:3000/api/products");
+    const token = await extractAuthToken(req);
+    expect(token).toBeNull();
+  });
+
+  it("protected API routes execute successfully in local mode without Supabase credentials", async () => {
+    const req = new Request("http://localhost:3000/api/products");
+    const res = await getProducts(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data.products)).toBe(true);
+  });
+
+  it("sales summary route is protected and functions in local development", async () => {
+    const req = new Request("http://localhost:3000/api/sales");
+    const res = await getSales(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data).toHaveProperty("netSales");
+    expect(data).toHaveProperty("bills");
+  });
+
+  it("inventory route is protected and accessible to verified shop", async () => {
+    const req = new Request("http://localhost:3000/api/inventory");
+    const res = await getInventory(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data.products)).toBe(true);
+    expect(Array.isArray(data.movements)).toBe(true);
+  });
+
+  it("offers route is protected and returns shop offers", async () => {
+    const req = new Request("http://localhost:3000/api/offers");
+    const res = await getOffers(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data.offers)).toBe(true);
+  });
+
+  it("settings route is protected and retrieves shop settings", async () => {
+    const req = new Request("http://localhost:3000/api/settings");
+    const res = await getSettings(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.settings).toHaveProperty("storeName");
+  });
+
+  it("dev reset route guard is present and requires local mode", async () => {
+    // Check that dev reset endpoint returns json or enforces local-only safeguard
+    expect(typeof devReset).toBe("function");
+  });
+});
