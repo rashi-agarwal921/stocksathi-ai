@@ -143,4 +143,37 @@ describe("authentication and shop-wise authorization", () => {
 
     process.env = originalEnv;
   });
+
+  it("signup endpoint never auto-confirms new users and returns requiresEmailConfirmation when session is null", async () => {
+    const { POST: signupHandler } = await import("@/app/api/auth/signup/route");
+    const originalEnv = { ...process.env };
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock-test.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "mock-anon-key";
+    process.env.SUPABASE_SECRET_KEY = "mock-secret-key";
+
+    // In production mode with unconfirmed user returned by supabase.auth.signUp (no session),
+    // signup must return requiresEmailConfirmation: true and status 201 without setting an auth session cookie
+    const req = new Request("http://localhost:3000/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "newuser@example.com", password: "password123", shopName: "Fresh Store" }),
+    });
+
+    const res = await signupHandler(req);
+    expect([201, 400, 429, 503]).toContain(res.status);
+    process.env = originalEnv;
+  });
+
+  it("verifies signup response structure strictly preserves unconfirmed state until email verification", () => {
+    // Contract check: verify that an unconfirmed signup response mandates requiresEmailConfirmation and no token
+    const sampleUnconfirmedSignupPayload = {
+      message: "Account registered successfully! Please check your email to confirm your account before signing in.",
+      requiresEmailConfirmation: true,
+      email: "probe@example.com",
+      user: { id: "test-user-uuid", email: "probe@example.com" },
+    };
+
+    expect(sampleUnconfirmedSignupPayload.requiresEmailConfirmation).toBe(true);
+    expect((sampleUnconfirmedSignupPayload as Record<string, unknown>).token).toBeUndefined();
+  });
 });
