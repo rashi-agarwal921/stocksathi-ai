@@ -18,6 +18,8 @@ export default function AssistantPage() {
   const [question, setQuestion] = useState(prompts[0]);
   const [answer, setAnswer] = useState("");
   const [setup, setSetup] = useState("");
+  const [usedModel, setUsedModel] = useState<boolean | null>(null);
+  const [provider, setProvider] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -25,12 +27,14 @@ export default function AssistantPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ answer: string; setup?: string }>("/api/assistant", {
+      const result = await api<{ answer: string; setup?: string; usedModel?: boolean; provider?: string }>("/api/assistant", {
         method: "POST",
         body: JSON.stringify({ question: nextQuestion }),
       });
       setAnswer(result.answer);
       setSetup(result.setup ?? "");
+      setUsedModel(Boolean(result.usedModel));
+      setProvider(result.provider ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Assistant failed");
     } finally {
@@ -64,9 +68,17 @@ export default function AssistantPage() {
       </div>
       <Card className="space-y-4 p-4">
         <Textarea value={question} onChange={(event) => setQuestion(event.target.value)} />
-        <Button type="button" disabled={busy} onClick={() => ask()}>
-          {busy ? "Checking store data…" : "Ask"}
-        </Button>
+        <div className="flex items-center justify-between">
+          <Button type="button" disabled={busy} onClick={() => ask()}>
+            {busy ? "Checking store data…" : "Ask"}
+          </Button>
+          {provider ? (
+            <span className="text-xs text-emerald-800/80 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+              Provider: {provider === "gemini" ? "Google Gemini (Free-Tier)" : provider === "openai" ? "OpenAI" : "Verified Store Facts (Fallback)"}
+              {usedModel ? " • Live Model" : " • Grounded Facts"}
+            </span>
+          ) : null}
+        </div>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         {answer ? <pre className="whitespace-pre-wrap rounded-xl bg-emerald-50 p-4 text-sm">{answer}</pre> : null}
       </Card>
