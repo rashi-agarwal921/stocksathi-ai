@@ -124,8 +124,9 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
     clearTimeout(timeoutId);
 
     if (!response.ok) {
+      // If 429 (quota exceeded / rate limit) or 401/403, cleanly provide verified store data without confusing raw error codes
       return {
-        answer: `${grounded}\n\n[Note: The AI model request returned status ${response.status}. This response was generated directly from verified store data.]`,
+        answer: grounded,
         configured: true,
         usedModel: false,
       };
@@ -139,10 +140,9 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
       configured: true,
       usedModel: true,
     };
-  } catch (err) {
-    const isTimeout = err instanceof Error && err.name === "AbortError";
+  } catch {
     return {
-      answer: `${grounded}\n\n[Note: ${isTimeout ? "Model request timed out" : "Model service unreachable"}. This answer uses verified store data only.]`,
+      answer: grounded,
       configured: true,
       usedModel: false,
     };

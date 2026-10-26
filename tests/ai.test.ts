@@ -11,17 +11,43 @@ describe("AI Assistant behavior and safety", () => {
     expect(result.setup).toContain("AI provider key is not configured");
   });
 
-  it("handles model provider network error gracefully by falling back to store facts", async () => {
+  it("handles model provider network error gracefully by falling back cleanly to store facts", async () => {
     process.env.OPENAI_API_KEY = "test-fake-key";
     process.env.OPENAI_BASE_URL = "http://localhost:9999/non-existent";
 
     const result = await answerAssistantQuestion("Which products are low on stock?");
     expect(result.configured).toBe(true);
     expect(result.usedModel).toBe(false);
-    expect(result.answer).toContain("verified store data");
+    expect(result.answer).toContain("stock");
+    expect(result.answer).not.toContain("status");
 
     delete process.env.OPENAI_API_KEY;
     delete process.env.OPENAI_BASE_URL;
+  });
+
+  it("handles 429 quota exceeded error without showing raw errors or breaking answers", async () => {
+    const originalFetch = global.fetch;
+    process.env.OPENAI_API_KEY = "sk-test-exhausted-quota";
+
+    global.fetch = async () => {
+      return {
+        ok: false,
+        status: 429,
+        statusText: "Too Many Requests",
+      } as unknown as Response;
+    };
+
+    try {
+      const result = await answerAssistantQuestion("Which products are low on stock?");
+      expect(result.configured).toBe(true);
+      expect(result.usedModel).toBe(false);
+      expect(result.answer).toContain("stock");
+      expect(result.answer).not.toContain("429");
+      expect(result.answer).not.toContain("status");
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.OPENAI_API_KEY;
+    }
   });
 
   it("returns prompt guidance for empty question without hitting network", async () => {
