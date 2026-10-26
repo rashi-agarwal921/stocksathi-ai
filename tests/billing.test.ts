@@ -52,4 +52,84 @@ describe("price and discount calculations", () => {
       }),
     ).toThrow(/greater than zero/);
   });
+
+  it("strictly enforces minimum quantity thresholds: rejects below threshold and applies at or above threshold", () => {
+    const state = demoState();
+    // Rice priced at ₹1 per kg for exact quantity-threshold testing
+    const bulkRice = {
+      ...productBySku(state, "DEMO-SUGAR-001"),
+      id: "rice-bulk-test-id",
+      name: "Basmati Rice 1kg",
+      unit: "kg" as const,
+      sellingPrice: 1,
+      currentStock: 100,
+    };
+    state.products.push(bulkRice);
+
+    // Offer requires minimum 30 units (e.g. 30 kg @ ₹1 = ₹30 threshold)
+    const bulkOffer = {
+      id: "bulk-rice-offer-30",
+      name: "Bulk Rice 10% Off (Min 30 kg)",
+      type: "percentage" as const,
+      percentOff: 10,
+      amountOff: null,
+      buyQty: null,
+      getQty: null,
+      appliesToProductId: bulkRice.id,
+      minPurchase: 30, // 30 units requirement
+      startsAt: "2026-01-01T00:00:00.000Z",
+      endsAt: "2026-12-31T23:59:59.000Z",
+      active: true,
+      stackable: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    state.offers.push(bulkOffer);
+
+    // 1. Below threshold: 3 kg must be rejected
+    const bill3 = computeBill(state.products, state.offers, {
+      items: [{ productId: bulkRice.id, quantity: 3 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: bulkOffer.id,
+    });
+    expect(bill3.subtotal).toBe(3);
+    expect(bill3.offerDiscount).toBe(0);
+    expect(bill3.offerNotice).toContain("requires a minimum purchase of ₹30");
+
+    // 2. Below threshold: 29 kg must be rejected
+    const bill29 = computeBill(state.products, state.offers, {
+      items: [{ productId: bulkRice.id, quantity: 29 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: bulkOffer.id,
+    });
+    expect(bill29.subtotal).toBe(29);
+    expect(bill29.offerDiscount).toBe(0);
+    expect(bill29.offerNotice).toContain("requires a minimum purchase of ₹30");
+
+    // 3. Exactly at threshold: 30 kg must be accepted
+    const bill30 = computeBill(state.products, state.offers, {
+      items: [{ productId: bulkRice.id, quantity: 30 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: bulkOffer.id,
+    });
+    expect(bill30.subtotal).toBe(30);
+    expect(bill30.offerDiscount).toBe(3); // 10% of 30
+    expect(bill30.total).toBe(27);
+    expect(bill30.offerNotice).toBeNull();
+
+    // 4. Above threshold: 32 kg must be accepted
+    const bill32 = computeBill(state.products, state.offers, {
+      items: [{ productId: bulkRice.id, quantity: 32 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: bulkOffer.id,
+    });
+    expect(bill32.subtotal).toBe(32);
+    expect(bill32.offerDiscount).toBe(3.2); // 10% of 32
+    expect(bill32.total).toBe(28.8);
+    expect(bill32.offerNotice).toBeNull();
+  });
 });

@@ -12,7 +12,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
 const nav = [
@@ -28,6 +28,7 @@ const nav = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
 
   const isAuthPage = pathname === "/login" || pathname === "/signup";
@@ -84,9 +85,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               Store Active
             </span>
-            <Link href="/login" className="text-emerald-200 hover:text-white underline">
-              Account
-            </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/auth/session", { method: "POST" });
+                router.push("/login");
+                router.refresh();
+              }}
+              className="text-emerald-200 hover:text-white underline cursor-pointer"
+            >
+              Sign Out
+            </button>
           </div>
         </div>
       </aside>
