@@ -6,6 +6,19 @@ export function isAiConfigured() {
   return Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
 }
 
+export function getAiProviderStatus() {
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  const hasOpenAi = Boolean(process.env.OPENAI_API_KEY);
+  return {
+    configured: hasGemini || hasOpenAi,
+    activeProvider: hasGemini ? "gemini" : hasOpenAi ? "openai" : "database_facts",
+    geminiConfigured: hasGemini,
+    geminiModel: process.env.GEMINI_MODEL ?? "gemini-1.5-flash",
+    openaiConfigured: hasOpenAi,
+    isFreeTierEligible: true,
+  };
+}
+
 function factsToAnswer(question: string, facts: ReturnType<typeof assistantFacts>) {
   const q = question.toLowerCase();
   const lines: string[] = [];

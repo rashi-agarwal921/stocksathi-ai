@@ -163,4 +163,29 @@ describe("AI Assistant behavior and safety", () => {
       delete process.env.GEMINI_API_KEY;
     }
   });
+
+  it("reports safe AI provider diagnostics without leaking secret keys", async () => {
+    const { getAiProviderStatus } = await import("@/lib/ai/assistant");
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+
+    // Unconfigured state
+    const unconfigured = getAiProviderStatus();
+    expect(unconfigured.configured).toBe(false);
+    expect(unconfigured.activeProvider).toBe("database_facts");
+    expect(unconfigured.geminiConfigured).toBe(false);
+
+    // Gemini configured state
+    process.env.GEMINI_API_KEY = "test-secret-value-12345";
+    const withGemini = getAiProviderStatus();
+    expect(withGemini.configured).toBe(true);
+    expect(withGemini.activeProvider).toBe("gemini");
+    expect(withGemini.geminiConfigured).toBe(true);
+    expect(withGemini.geminiModel).toBe("gemini-1.5-flash");
+    expect(withGemini.isFreeTierEligible).toBe(true);
+    // Never expose the key string
+    expect(JSON.stringify(withGemini)).not.toContain("test-secret-value-12345");
+
+    delete process.env.GEMINI_API_KEY;
+  });
 });

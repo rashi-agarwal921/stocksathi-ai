@@ -1,4 +1,4 @@
-import { isAiConfigured } from "@/lib/ai/assistant";
+import { getAiProviderStatus, isAiConfigured } from "@/lib/ai/assistant";
 import { persistenceMode } from "@/lib/store/repository";
 
 export async function GET(request: Request) {
@@ -13,5 +13,6 @@ export async function GET(request: Request) {
   return Response.json({
     persistence,
     aiConfigured: isAiConfigured(),
+    aiProvider: getAiProviderStatus(),
   });
 }
