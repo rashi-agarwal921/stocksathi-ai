@@ -58,74 +58,45 @@ export async function POST(request: Request) {
     }
 
     const supabase = createClient(url, anonKey, { auth: { persistSession: false } });
-    const adminClient = getServiceClient();
-    let authData: { user: { id: string; email?: string }; session: { access_token: string; expires_in: number } | null } = {
-      user: { id: "" },
-      session: null,
-    };
-
-    // First attempt: Create user directly via Admin API with email_confirm: true
-    // This completely prevents Supabase's built-in email rate limits ("Email rate limit exceeded")
-    // while keeping database RLS and authentication completely intact!
-    const adminCreate = await adminClient.auth.admin.createUser({
+    
+    // Register user through genuine Supabase Auth signUp
+    const signUpResult = await supabase.auth.signUp({
       email,
       password,
-      email_confirm: true,
-      user_metadata: { shopName },
+      options: {
+        data: { shopName },
+      },
     });
 
-    if (adminCreate.data?.user) {
-      authData.user = adminCreate.data.user;
-      // Sign in right away using the credentials to get a genuine access token session for the user
-      const signInResult = await supabase.auth.signInWithPassword({ email, password });
-      if (signInResult.data?.session) {
-        authData.session = signInResult.data.session;
-      }
-    } else {
-      // If user already exists in Supabase Auth, verify password and reuse existing account
-      const signInResult = await supabase.auth.signInWithPassword({ email, password });
-      if (signInResult.data?.user && signInResult.data?.session) {
-        authData = {
-          user: signInResult.data.user,
-          session: signInResult.data.session,
-        };
-      } else {
-        // If the existing user was unconfirmed from an older signup, confirm them now via admin
-        try {
-          const { data: usersList } = await adminClient.auth.admin.listUsers();
-          const matchedUser = usersList?.users?.find((u) => u.email?.toLowerCase() === email.toLowerCase());
-          if (matchedUser) {
-            await adminClient.auth.admin.updateUserById(matchedUser.id, { email_confirm: true });
-            const retrySignIn = await supabase.auth.signInWithPassword({ email, password });
-            if (retrySignIn.data?.user && retrySignIn.data?.session) {
-              authData = {
-                user: retrySignIn.data.user,
-                session: retrySignIn.data.session,
-              };
-            }
-          }
-        } catch {
-          // Fall through to error
-        }
-
-        if (!authData.user.id) {
-          const errorMessage =
-            adminCreate.error?.message ||
-            signInResult.error?.message ||
-            "Failed to create or sign in to account";
-          return Response.json(
-            { error: errorMessage, code: "SIGNUP_FAILED" },
-            { status: 400 },
-          );
-        }
-      }
+    if (signUpResult.error) {
+      const msg = signUpResult.error.message;
+      const isRateLimit = msg.toLowerCase().includes("rate limit") || msg.toLowerCase().includes("too many requests");
+      return Response.json(
+        {
+          error: isRateLimit
+            ? "Email rate limit exceeded. Supabase limits confirmation emails on the free tier. Please wait a few minutes before trying again or request a resend later."
+            : msg,
+          code: isRateLimit ? "EMAIL_RATE_LIMIT" : "SIGNUP_FAILED",
+          rateLimited: Boolean(isRateLimit),
+        },
+        { status: isRateLimit ? 429 : 400 },
+      );
     }
 
-    const userId = authData.user.id;
+    if (!signUpResult.data?.user) {
+      return Response.json(
+        { error: "Failed to create user account", code: "SIGNUP_FAILED" },
+        { status: 400 },
+      );
+    }
+
+    const authUser = signUpResult.data.user;
+    const authSession = signUpResult.data.session;
+    const userId = authUser.id;
 
     // Check if Supabase Email Confirmation is enabled:
     // When "Confirm email" is enabled in Supabase Dashboard, signUp succeeds but returns no session.
-    if (!authData.session) {
+    if (!authSession) {
       // Provision the shop now using privileged service client so it is immediately ready once the user confirms their email!
       const serviceClient = getServiceClient();
       const { data: existingShop } = await serviceClient
@@ -159,7 +130,7 @@ export async function POST(request: Request) {
           message: "Account registered successfully! Please check your email to confirm your account before signing in.",
           requiresEmailConfirmation: true,
           email,
-          user: { id: userId, email: authData.user.email },
+          user: { id: userId, email: authUser.email },
           shop,
         },
         { status: 201 },
@@ -175,10 +146,10 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     // If service client encountered permission error, attempt with user client if session exists
-    if (!existingShop && authData.session?.access_token) {
+    if (!existingShop && authSession?.access_token) {
       const userScopedClient = createClient(url, anonKey, {
         auth: { persistSession: false },
-        global: { headers: { Authorization: `Bearer ${authData.session.access_token}` } },
+        global: { headers: { Authorization: `Bearer ${authSession.access_token}` } },
       });
       const checkWithUser = await userScopedClient
         .from("shops")
@@ -206,10 +177,10 @@ export async function POST(request: Request) {
 
       // If service role failed with permission denied and user has an active session, fallback to user-scoped client
       // (Row Level Security on shops permits owner_id = auth.uid())
-      if (insertResult.error && authData.session?.access_token) {
+      if (insertResult.error && authSession?.access_token) {
         const userScopedClient = createClient(url, anonKey, {
           auth: { persistSession: false },
-          global: { headers: { Authorization: `Bearer ${authData.session.access_token}` } },
+          global: { headers: { Authorization: `Bearer ${authSession.access_token}` } },
         });
         insertResult = await userScopedClient
           .from("shops")
@@ -246,22 +217,22 @@ export async function POST(request: Request) {
       });
     }
 
-    if (authData.session) {
+    if (authSession) {
       const cookieStore = await cookies();
-      cookieStore.set(AUTH_COOKIE_NAME, authData.session.access_token, {
+      cookieStore.set(AUTH_COOKIE_NAME, authSession.access_token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
         path: "/",
-        maxAge: authData.session.expires_in,
+        maxAge: authSession.expires_in,
       });
     }
 
     return Response.json(
       {
-        user: { id: userId, email: authData.user.email },
+        user: { id: userId, email: authUser.email },
         shop,
-        token: authData.session?.access_token,
+        token: authSession?.access_token,
       },
       { status: 201 },
     );

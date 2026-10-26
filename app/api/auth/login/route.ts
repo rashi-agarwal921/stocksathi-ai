@@ -42,26 +42,7 @@ export async function POST(request: Request) {
     }
 
     const supabase = createClient(url, anonKey, { auth: { persistSession: false } });
-    let { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-    if (error?.message?.toLowerCase().includes("email not confirmed")) {
-      try {
-        const { getServiceClient } = await import("@/lib/supabase/server");
-        const adminClient = getServiceClient();
-        const { data: usersList } = await adminClient.auth.admin.listUsers();
-        const targetUser = usersList?.users?.find((u) => u.email?.toLowerCase() === email.toLowerCase());
-        if (targetUser) {
-          await adminClient.auth.admin.updateUserById(targetUser.id, { email_confirm: true });
-          const retrySignIn = await supabase.auth.signInWithPassword({ email, password });
-          if (retrySignIn.data?.session) {
-            data = retrySignIn.data;
-            error = null;
-          }
-        }
-      } catch {
-        // Fall back to normal handling if admin lookup fails
-      }
-    }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error || !data.session) {
       const isUnconfirmed = error?.message?.toLowerCase().includes("email not confirmed");
