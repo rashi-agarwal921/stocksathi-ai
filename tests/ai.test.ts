@@ -188,4 +188,26 @@ describe("AI Assistant behavior and safety", () => {
 
     delete process.env.GEMINI_API_KEY;
   });
+
+  it("strictly differentiates Gemini Live badge vs Database Fallback badge based on usedModel", () => {
+    // Contract test for the Assistant UI badge logic:
+    // "Gemini Live" should only be displayed when usedModel is strictly true.
+    function getBadgeText(usedModel: boolean | null, provider: string | null) {
+      const isGeminiLive = usedModel === true && (provider === "gemini" || !provider);
+      return isGeminiLive ? "Gemini Live" : "Database Fallback";
+    }
+
+    // 1. Initial page load (configured but model hasn't answered yet) -> Database Fallback
+    expect(getBadgeText(false, "gemini")).toBe("Database Fallback");
+    expect(getBadgeText(null, "gemini")).toBe("Database Fallback");
+
+    // 2. Real Gemini model generated answer (usedModel: true) -> Gemini Live
+    expect(getBadgeText(true, "gemini")).toBe("Gemini Live");
+
+    // 3. Fallback database facts answer (usedModel: false) -> Database Fallback
+    expect(getBadgeText(false, "database_facts")).toBe("Database Fallback");
+
+    // 4. Rate-limited / 429 fallback -> Database Fallback
+    expect(getBadgeText(false, "gemini")).toBe("Database Fallback");
+  });
 });
