@@ -83,4 +83,19 @@ describe("authentication and shop-wise authorization", () => {
     // Check that dev reset endpoint returns json or enforces local-only safeguard
     expect(typeof devReset).toBe("function");
   });
+
+  it("blocks local filesystem writes and throws error when in production mode without Supabase", async () => {
+    const prevVercel = process.env.VERCEL;
+    try {
+      process.env.VERCEL = "1";
+      const { persistenceMode: getMode } = await import("@/lib/store/repository");
+      expect(() => getMode()).toThrow("Supabase credentials");
+    } finally {
+      if (prevVercel !== undefined) {
+        process.env.VERCEL = prevVercel;
+      } else {
+        delete process.env.VERCEL;
+      }
+    }
+  });
 });

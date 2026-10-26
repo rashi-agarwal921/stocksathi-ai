@@ -29,8 +29,17 @@ import {
   supabaseUpsertOffer,
 } from "./supabase-store";
 
-export function persistenceMode() {
-  return isSupabaseConfigured() ? "supabase" : "local";
+export function persistenceMode(): "supabase" | "local" {
+  if (isSupabaseConfigured()) {
+    return "supabase";
+  }
+  if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
+    throw new DomainError(
+      "PRODUCTION_PERSISTENCE_REQUIRED",
+      "Supabase credentials (NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY) are required in production.",
+    );
+  }
+  return "local";
 }
 
 export async function getState(): Promise<AppState> {

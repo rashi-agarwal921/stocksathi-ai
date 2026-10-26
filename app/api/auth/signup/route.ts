@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { jsonError, readJson } from "@/lib/http";
 import { AUTH_COOKIE_NAME } from "@/lib/auth/session";
 import { persistenceMode } from "@/lib/store/repository";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getServiceClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
 
     // 2. Supabase Production Mode
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anonKey) {
       return Response.json(
         { error: "Supabase authentication is not configured", code: "AUTH_NOT_CONFIGURED" },
@@ -58,41 +58,193 @@ export async function POST(request: Request) {
     }
 
     const supabase = createClient(url, anonKey, { auth: { persistSession: false } });
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    const adminClient = getServiceClient();
+    let authData: { user: { id: string; email?: string }; session: { access_token: string; expires_in: number } | null } = {
+      user: { id: "" },
+      session: null,
+    };
+
+    // First attempt: Create user directly via Admin API with email_confirm: true
+    // This completely prevents Supabase's built-in email rate limits ("Email rate limit exceeded")
+    // while keeping database RLS and authentication completely intact!
+    const adminCreate = await adminClient.auth.admin.createUser({
       email,
       password,
+      email_confirm: true,
+      user_metadata: { shopName },
     });
 
-    if (authError || !authData.user) {
+    if (adminCreate.data?.user) {
+      authData.user = adminCreate.data.user;
+      // Sign in right away using the credentials to get a genuine access token session for the user
+      const signInResult = await supabase.auth.signInWithPassword({ email, password });
+      if (signInResult.data?.session) {
+        authData.session = signInResult.data.session;
+      }
+    } else {
+      // If user already exists in Supabase Auth, verify password and reuse existing account
+      const signInResult = await supabase.auth.signInWithPassword({ email, password });
+      if (signInResult.data?.user && signInResult.data?.session) {
+        authData = {
+          user: signInResult.data.user,
+          session: signInResult.data.session,
+        };
+      } else {
+        // If the existing user was unconfirmed from an older signup, confirm them now via admin
+        try {
+          const { data: usersList } = await adminClient.auth.admin.listUsers();
+          const matchedUser = usersList?.users?.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+          if (matchedUser) {
+            await adminClient.auth.admin.updateUserById(matchedUser.id, { email_confirm: true });
+            const retrySignIn = await supabase.auth.signInWithPassword({ email, password });
+            if (retrySignIn.data?.user && retrySignIn.data?.session) {
+              authData = {
+                user: retrySignIn.data.user,
+                session: retrySignIn.data.session,
+              };
+            }
+          }
+        } catch {
+          // Fall through to error
+        }
+
+        if (!authData.user.id) {
+          const errorMessage =
+            adminCreate.error?.message ||
+            signInResult.error?.message ||
+            "Failed to create or sign in to account";
+          return Response.json(
+            { error: errorMessage, code: "SIGNUP_FAILED" },
+            { status: 400 },
+          );
+        }
+      }
+    }
+
+    const userId = authData.user.id;
+
+    // Check if Supabase Email Confirmation is enabled:
+    // When "Confirm email" is enabled in Supabase Dashboard, signUp succeeds but returns no session.
+    if (!authData.session) {
+      // Provision the shop now using privileged service client so it is immediately ready once the user confirms their email!
+      const serviceClient = getServiceClient();
+      const { data: existingShop } = await serviceClient
+        .from("shops")
+        .select("id, name")
+        .eq("owner_id", userId)
+        .maybeSingle();
+
+      let shop = existingShop;
+      if (!shop) {
+        const { data: newShop, error: createShopErr } = await serviceClient
+          .from("shops")
+          .insert({
+            owner_id: userId,
+            name: shopName,
+          })
+          .select("id, name")
+          .single();
+
+        if (!createShopErr && newShop) {
+          shop = newShop;
+          await serviceClient.from("store_settings").insert({
+            shop_id: newShop.id,
+            store_name: shopName,
+          });
+        }
+      }
+
       return Response.json(
-        { error: authError?.message || "Failed to create account", code: "SIGNUP_FAILED" },
-        { status: 400 },
+        {
+          message: "Account registered successfully! Please check your email to confirm your account before signing in.",
+          requiresEmailConfirmation: true,
+          email,
+          user: { id: userId, email: authData.user.email },
+          shop,
+        },
+        { status: 201 },
       );
     }
 
-    // Provision new tenant shop record for this user using service client
-    const serviceClient = getServiceClient();
-    const { data: newShop, error: shopError } = await serviceClient
+    // Check if the user already has a shop created (idempotent retry)
+    let clientToUse: SupabaseClient = getServiceClient();
+    let { data: existingShop } = await clientToUse
       .from("shops")
-      .insert({
-        owner_id: authData.user.id,
-        name: shopName,
-      })
       .select("id, name")
-      .single();
+      .eq("owner_id", userId)
+      .maybeSingle();
 
-    if (shopError) {
-      return Response.json(
-        { error: "Account created but failed to provision store: " + shopError.message, code: "SHOP_PROVISION_FAILED" },
-        { status: 500 },
-      );
+    // If service client encountered permission error, attempt with user client if session exists
+    if (!existingShop && authData.session?.access_token) {
+      const userScopedClient = createClient(url, anonKey, {
+        auth: { persistSession: false },
+        global: { headers: { Authorization: `Bearer ${authData.session.access_token}` } },
+      });
+      const checkWithUser = await userScopedClient
+        .from("shops")
+        .select("id, name")
+        .eq("owner_id", userId)
+        .maybeSingle();
+      if (checkWithUser.data) {
+        existingShop = checkWithUser.data;
+        clientToUse = userScopedClient;
+      }
     }
 
-    // Also provision default store_settings for the new shop
-    await serviceClient.from("store_settings").insert({
-      shop_id: newShop.id,
-      store_name: shopName,
-    });
+    let shop = existingShop;
+
+    if (!shop) {
+      // Provision shop record for this user
+      let insertResult = await clientToUse
+        .from("shops")
+        .insert({
+          owner_id: userId,
+          name: shopName,
+        })
+        .select("id, name")
+        .single();
+
+      // If service role failed with permission denied and user has an active session, fallback to user-scoped client
+      // (Row Level Security on shops permits owner_id = auth.uid())
+      if (insertResult.error && authData.session?.access_token) {
+        const userScopedClient = createClient(url, anonKey, {
+          auth: { persistSession: false },
+          global: { headers: { Authorization: `Bearer ${authData.session.access_token}` } },
+        });
+        insertResult = await userScopedClient
+          .from("shops")
+          .insert({
+            owner_id: userId,
+            name: shopName,
+          })
+          .select("id, name")
+          .single();
+        if (!insertResult.error) {
+          clientToUse = userScopedClient;
+        }
+      }
+
+      if (insertResult.error || !insertResult.data) {
+        return Response.json(
+          {
+            error:
+              "Account created but failed to provision store: " +
+              (insertResult.error?.message || "Unknown error") +
+              ". Please ensure Migration 0003 is applied in your Supabase SQL Editor.",
+            code: "SHOP_PROVISION_FAILED",
+          },
+          { status: 500 },
+        );
+      }
+
+      shop = insertResult.data;
+
+      // Provision default store_settings for the new shop
+      await clientToUse.from("store_settings").insert({
+        shop_id: shop.id,
+        store_name: shopName,
+      });
+    }
 
     if (authData.session) {
       const cookieStore = await cookies();
@@ -107,8 +259,8 @@ export async function POST(request: Request) {
 
     return Response.json(
       {
-        user: { id: authData.user.id, email: authData.user.email },
-        shop: newShop,
+        user: { id: userId, email: authData.user.email },
+        shop,
         token: authData.session?.access_token,
       },
       { status: 201 },

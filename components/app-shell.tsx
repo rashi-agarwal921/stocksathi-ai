@@ -30,6 +30,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
+  const isAuthPage = pathname === "/login" || pathname === "/signup";
+
+  if (isAuthPage) {
+    return (
+      <div className="min-h-screen bg-[#f4f7f4] text-emerald-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+        <main className="w-full">{children}</main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f4f7f4] text-emerald-950">
       <div className="lg:hidden flex items-center justify-between border-b border-emerald-100 bg-[#10241c] px-4 py-3 text-white">

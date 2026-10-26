@@ -31,21 +31,25 @@ alter table public.shops enable row level security;
 -- 2. Add Nullable shop_id to Persisted Tables & Composite Constraints
 -- ----------------------------------------------------------------------------
 
--- Products
+-- Products: Drop global unique constraint on sku so each shop can manage its own SKUs
+alter table public.products drop constraint if exists products_sku_key;
 alter table public.products add column if not exists shop_id uuid references public.shops(id) on delete cascade;
 create index if not exists products_shop_idx on public.products (shop_id);
 
 -- Add unique composite constraint for SKU per shop (while preserving global sku uniqueness for legacy nulls)
 create unique index if not exists products_shop_sku_unique_idx on public.products (shop_id, sku) where shop_id is not null;
+create unique index if not exists products_legacy_sku_unique_idx on public.products (sku) where shop_id is null;
 
 -- Offers
 alter table public.offers add column if not exists shop_id uuid references public.shops(id) on delete cascade;
 create index if not exists offers_shop_idx on public.offers (shop_id);
 
--- Sales
+-- Sales: Drop global unique constraint on invoice_number so each shop generates its own invoice sequence
+alter table public.sales drop constraint if exists sales_invoice_number_key;
 alter table public.sales add column if not exists shop_id uuid references public.shops(id) on delete cascade;
 create index if not exists sales_shop_idx on public.sales (shop_id);
 create unique index if not exists sales_shop_invoice_unique_idx on public.sales (shop_id, invoice_number) where shop_id is not null;
+create unique index if not exists sales_legacy_invoice_unique_idx on public.sales (invoice_number) where shop_id is null;
 
 -- Sale Items
 alter table public.sale_items add column if not exists shop_id uuid references public.shops(id) on delete cascade;
@@ -57,6 +61,9 @@ create index if not exists movements_shop_idx on public.inventory_movements (sho
 
 -- Store Settings
 alter table public.store_settings add column if not exists shop_id uuid references public.shops(id) on delete cascade;
+-- Ensure id has a default sequence if not already present
+create sequence if not exists public.store_settings_id_seq;
+alter table public.store_settings alter column id set default nextval('public.store_settings_id_seq');
 create unique index if not exists store_settings_shop_unique_idx on public.store_settings (shop_id) where shop_id is not null;
 
 -- ----------------------------------------------------------------------------

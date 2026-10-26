@@ -21,7 +21,17 @@ function withLock<T>(fn: () => Promise<T>) {
   return run;
 }
 
+function assertLocalAllowed() {
+  if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
+    throw new DomainError(
+      "PRODUCTION_PERSISTENCE_REQUIRED",
+      "Local JSON file persistence is disabled in production. Please configure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY).",
+    );
+  }
+}
+
 async function loadState(): Promise<AppState> {
+  assertLocalAllowed();
   try {
     const raw = await readFile(dataFile, "utf8");
     return JSON.parse(raw) as AppState;
@@ -33,6 +43,7 @@ async function loadState(): Promise<AppState> {
 }
 
 async function persist(state: AppState) {
+  assertLocalAllowed();
   await mkdir(dataDir, { recursive: true });
   const temp = `${dataFile}.${process.pid}.tmp`;
   await writeFile(temp, JSON.stringify(state, null, 2), "utf8");

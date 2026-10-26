@@ -4,6 +4,7 @@ import { Badge, Card } from "@/components/ui/card";
 import { api } from "@/lib/client";
 import { formatINR } from "@/lib/utils";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type Dashboard = {
@@ -20,17 +21,24 @@ type Dashboard = {
 };
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard")
       .then(setData)
-      .catch((err: Error) => setError(err.message));
-  }, []);
+      .catch((err: Error) => {
+        if (err.message.includes("Authentication required") || err.message.includes("UNAUTHENTICATED")) {
+          router.push("/login");
+          return;
+        }
+        setError(err.message);
+      });
+  }, [router]);
 
   if (error) return <p className="text-red-700">{error}</p>;
-  if (!data) return <p>Loading dashboard…</p>;
+  if (!data) return <p className="text-emerald-900/70">Loading dashboard…</p>;
 
   const metrics = [
     { label: "Today's net sales", value: formatINR(data.todayNetSales) },

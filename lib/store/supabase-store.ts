@@ -194,13 +194,28 @@ export async function supabaseReturn(
 
 export async function supabaseUpdateSettings(settings: AppState["settings"]) {
   const supabase = getServiceClient();
-  const { error } = await supabase.from("store_settings").upsert({
-    id: 1,
-    store_name: settings.storeName,
-    address: settings.address,
-    phone: settings.phone,
-    gstin: settings.gstin,
-    updated_at: new Date().toISOString(),
-  });
-  throwIf(error);
+  if (settings.shopId) {
+    const { error } = await supabase.from("store_settings").upsert(
+      {
+        shop_id: settings.shopId,
+        store_name: settings.storeName,
+        address: settings.address,
+        phone: settings.phone,
+        gstin: settings.gstin,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "shop_id" },
+    );
+    throwIf(error);
+  } else {
+    const { error } = await supabase.from("store_settings").upsert({
+      id: 1,
+      store_name: settings.storeName,
+      address: settings.address,
+      phone: settings.phone,
+      gstin: settings.gstin,
+      updated_at: new Date().toISOString(),
+    });
+    throwIf(error);
+  }
 }

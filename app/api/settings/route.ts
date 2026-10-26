@@ -19,9 +19,10 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const body = await readJson(request);
     await saveSettings({
+      shopId: session.shop.id,
       storeName: String(body.storeName ?? "").trim() || "StockSathi Store",
       address: String(body.address ?? "").trim(),
       phone: String(body.phone ?? "").trim(),

@@ -10,10 +10,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showResend, setShowResend] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setResendMessage(null);
     setLoading(true);
 
     try {
@@ -24,6 +28,9 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.requiresEmailConfirmation || data.code === "EMAIL_NOT_CONFIRMED") {
+          setShowResend(true);
+        }
         throw new Error(data.error || "Login failed");
       }
       router.push("/");
@@ -32,6 +39,28 @@ export default function LoginPage() {
       setError(err instanceof Error ? err.message : "Unexpected error during login");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleResendEmail() {
+    if (!email) return;
+    setResending(true);
+    setResendMessage(null);
+    try {
+      const res = await fetch("/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to resend confirmation email");
+      }
+      setResendMessage(data.message || "Confirmation email sent! Please check your inbox and spam folder.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to resend email");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -45,9 +74,25 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {resendMessage && (
+          <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 border border-emerald-200">
+            {resendMessage}
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700 border border-red-200">
-            {error}
+            <p>{error}</p>
+            {showResend && (
+              <button
+                type="button"
+                onClick={handleResendEmail}
+                disabled={resending}
+                className="mt-2.5 inline-block text-xs font-semibold text-emerald-800 underline hover:text-emerald-950 disabled:opacity-50"
+              >
+                {resending ? "Sending confirmation email..." : "Resend confirmation email to " + (email || "my email")}
+              </button>
+            )}
           </div>
         )}
 

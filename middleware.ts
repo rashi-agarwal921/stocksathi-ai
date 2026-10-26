@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+export const AUTH_COOKIE_NAME = "stocksathi_auth_token";
+
+// Paths that do not require authentication
+const PUBLIC_PATHS = [
+  "/login",
+  "/signup",
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/session",
+  "/api/status",
+];
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // 1. Allow static assets, images, favicon, and next internals
+  if (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/favicon.ico") ||
+    pathname.includes(".")
+  ) {
+    return NextResponse.next();
+  }
+
+  // 2. Allow public auth and healthcheck routes
+  if (PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+    return NextResponse.next();
+  }
+
+  // 3. Check for auth session cookie
+  const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+
+  if (!token) {
+    // If it's an API route, return 401 JSON instead of redirecting HTML
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Authentication required to access this resource", code: "UNAUTHENTICATED" },
+        { status: 401 },
+      );
+    }
+
+    // For UI pages (like / or /pos or /products), redirect unauthenticated users to /login
+    const loginUrl = new URL("/login", request.url);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Match all request paths except:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico (favicon file)
+     */
+    "/((?!_next/static|_next/image|favicon.ico).*)",
+  ],
+};

@@ -10,11 +10,16 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [successInfo, setSuccessInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setSuccessInfo(null);
+    setResendMessage(null);
     setLoading(true);
 
     try {
@@ -27,12 +32,44 @@ export default function SignupPage() {
       if (!res.ok) {
         throw new Error(data.error || "Registration failed");
       }
+
+      // If email confirmation is required, inform the user and keep them on the page
+      if (data.requiresEmailConfirmation) {
+        setSuccessInfo(
+          data.message ||
+            "Account registered successfully! Please check your email and click the confirmation link to activate your store.",
+        );
+        return;
+      }
+
       router.push("/");
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Unexpected error during registration");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleResendEmail() {
+    if (!email) return;
+    setResending(true);
+    setResendMessage(null);
+    try {
+      const res = await fetch("/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to resend confirmation email");
+      }
+      setResendMessage(data.message || "Confirmation email resent! Please check your inbox and spam folder.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to resend email");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -46,9 +83,41 @@ export default function SignupPage() {
           </p>
         </div>
 
+        {successInfo && (
+          <div className="mb-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900 border border-emerald-200">
+            <p className="font-semibold mb-1">Check Your Email</p>
+            <p className="text-emerald-800/90">{successInfo}</p>
+            <div className="mt-3 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleResendEmail}
+                disabled={resending}
+                className="text-xs font-semibold text-emerald-800 underline hover:text-emerald-950 disabled:opacity-50"
+              >
+                {resending ? "Resending..." : "Resend confirmation email"}
+              </button>
+              <Link href="/login" className="text-xs font-semibold text-emerald-800 hover:underline">
+                Go to Sign In →
+              </Link>
+            </div>
+            {resendMessage && <p className="mt-2 text-xs font-medium text-emerald-700">{resendMessage}</p>}
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700 border border-red-200">
-            {error}
+            <p>{error}</p>
+            {error.toLowerCase().includes("email") && (
+              <button
+                type="button"
+                onClick={handleResendEmail}
+                disabled={resending}
+                className="mt-2 text-xs font-semibold text-emerald-800 underline hover:text-emerald-950 disabled:opacity-50 block"
+              >
+                {resending ? "Sending confirmation email..." : "Resend confirmation email"}
+              </button>
+            )}
+            {resendMessage && <p className="mt-2 text-xs font-medium text-emerald-700">{resendMessage}</p>}
           </div>
         )}
 
