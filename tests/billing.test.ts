@@ -132,4 +132,72 @@ describe("price and discount calculations", () => {
     expect(bill32.total).toBe(28.8);
     expect(bill32.offerNotice).toBeNull();
   });
+
+  it("strictly enforces minimum quantity = 10: quantity 9 gets NO discount, while 10 and 12 qualify", () => {
+    const state = demoState();
+    const wheatFlour = {
+      ...productBySku(state, "DEMO-ATTA-001"),
+      id: "wheat-bulk-test-10",
+      name: "Wheat Flour 1kg",
+      unit: "kg" as const,
+      sellingPrice: 1, // ₹1/kg so quantity equals purchase total
+      currentStock: 100,
+    };
+    state.products.push(wheatFlour);
+
+    const min10Offer = {
+      id: "bulk-wheat-offer-10",
+      name: "Bulk Atta 15% Off (Min 10 kg)",
+      type: "percentage" as const,
+      percentOff: 15,
+      amountOff: null,
+      buyQty: null,
+      getQty: null,
+      appliesToProductId: wheatFlour.id,
+      minPurchase: 10, // Minimum quantity 10 units threshold
+      startsAt: "2026-01-01T00:00:00.000Z",
+      endsAt: "2026-12-31T23:59:59.000Z",
+      active: true,
+      stackable: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    state.offers.push(min10Offer);
+
+    // 1. Below threshold: quantity 9 gets NO discount
+    const bill9 = computeBill(state.products, state.offers, {
+      items: [{ productId: wheatFlour.id, quantity: 9 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: min10Offer.id,
+    });
+    expect(bill9.subtotal).toBe(9);
+    expect(bill9.offerDiscount).toBe(0);
+    expect(bill9.total).toBe(9);
+    expect(bill9.offerNotice).toContain("requires a minimum purchase of ₹10");
+
+    // 2. Exactly at threshold: quantity 10 qualifies
+    const bill10 = computeBill(state.products, state.offers, {
+      items: [{ productId: wheatFlour.id, quantity: 10 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: min10Offer.id,
+    });
+    expect(bill10.subtotal).toBe(10);
+    expect(bill10.offerDiscount).toBe(1.5); // 15% of 10
+    expect(bill10.total).toBe(8.5);
+    expect(bill10.offerNotice).toBeNull();
+
+    // 3. Above threshold: quantity 12 qualifies
+    const bill12 = computeBill(state.products, state.offers, {
+      items: [{ productId: wheatFlour.id, quantity: 12 }],
+      billDiscountType: "none",
+      billDiscountValue: 0,
+      offerId: min10Offer.id,
+    });
+    expect(bill12.subtotal).toBe(12);
+    expect(bill12.offerDiscount).toBe(1.8); // 15% of 12
+    expect(bill12.total).toBe(10.2);
+    expect(bill12.offerNotice).toBeNull();
+  });
 });

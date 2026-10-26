@@ -15,6 +15,7 @@ type Preview = {
   billDiscount: number;
   total: number;
   eligibleOffers: Offer[];
+  offerNotice?: string | null;
   lines: Array<{ productId: string; lineTotal: number; lineDiscount: number; unitPrice: number }>;
 };
 
@@ -234,6 +235,11 @@ export default function PosPage() {
           {previewError ? <p className="text-sm text-red-700">{previewError}</p> : null}
           {preview ? (
             <div className="space-y-1 rounded-xl bg-emerald-50 p-3 text-sm">
+              {preview.offerNotice ? (
+                <div className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 border border-amber-200">
+                  {preview.offerNotice}
+                </div>
+              ) : null}
               <p className="flex justify-between">
                 <span>Original</span>
                 <span>{formatINR(preview.subtotal)}</span>
