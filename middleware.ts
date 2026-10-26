@@ -30,8 +30,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 3. Check for auth session cookie
-  const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  // 3. Check for auth session cookie or Authorization Bearer header
+  const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
+  const bearerToken =
+    authHeader && authHeader.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : null;
+  const token = request.cookies.get(AUTH_COOKIE_NAME)?.value || bearerToken;
 
   if (!token) {
     // If it's an API route, return 401 JSON instead of redirecting HTML

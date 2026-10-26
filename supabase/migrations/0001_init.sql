@@ -226,7 +226,7 @@ begin
     line_discount numeric default 0,
     line_total numeric
   ) on commit drop;
-  delete from tmp_lines;
+  delete from tmp_lines where true;
 
   for v_item in select * from jsonb_array_elements(p_items)
   loop

@@ -91,4 +91,15 @@ describe("end-to-end sale flow", () => {
     expect(sale.billDiscount).toBe(35);
     expect(sale.total).toBe(315);
   });
+
+  it("guarantees migration SQL statements avoid unconditional DELETE without WHERE clauses", async () => {
+    const fs = await import("fs");
+    const m1 = fs.readFileSync("supabase/migrations/0001_init.sql", "utf-8");
+    const m2 = fs.readFileSync("supabase/migrations/0002_shop_tenancy.sql", "utf-8");
+
+    // Must not contain bare "delete from <table>;" without WHERE
+    const bareDeleteRegex = /delete\s+from\s+[a-zA-Z0-9_]+\s*;/i;
+    expect(bareDeleteRegex.test(m1)).toBe(false);
+    expect(bareDeleteRegex.test(m2)).toBe(false);
+  });
 });
