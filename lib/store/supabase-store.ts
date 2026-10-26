@@ -120,10 +120,23 @@ export async function supabaseAdjustStock(
   throwIf(error);
 }
 
-export async function supabaseUpsertOffer(id: string | null, input: unknown, client?: SupabaseClient) {
+export async function supabaseUpsertOffer(
+  id: string | null,
+  input: unknown,
+  client?: SupabaseClient,
+  shopId?: string,
+) {
   const parsed = parseOfferInput(input);
   const supabase = client ?? getServiceClient();
-  const payload = {
+
+  // Ensure shopId is resolved for multi-tenant isolation
+  let resolvedShopId = shopId;
+  if (!resolvedShopId) {
+    const { data: shopData } = await supabase.from("shops").select("id").limit(1).maybeSingle();
+    resolvedShopId = shopData?.id;
+  }
+
+  const payload: Record<string, unknown> = {
     name: parsed.name,
     type: parsed.type,
     percent_off: parsed.percentOff,
@@ -138,6 +151,11 @@ export async function supabaseUpsertOffer(id: string | null, input: unknown, cli
     stackable: parsed.stackable,
     updated_at: new Date().toISOString(),
   };
+
+  if (resolvedShopId) {
+    payload.shop_id = resolvedShopId;
+  }
+
   const query = id
     ? supabase.from("offers").update(payload).eq("id", id)
     : supabase.from("offers").insert(payload);

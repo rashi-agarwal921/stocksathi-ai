@@ -86,8 +86,13 @@ export async function reverseMovement(movementId: string, reason: string) {
   return localReverseMovement(movementId, reason);
 }
 
-export async function upsertOffer(id: string | null, input: unknown, client?: SupabaseClient) {
-  if (persistenceMode() === "supabase") return supabaseUpsertOffer(id, input, client);
+export async function upsertOffer(
+  id: string | null,
+  input: unknown,
+  client?: SupabaseClient,
+  shopId?: string,
+) {
+  if (persistenceMode() === "supabase") return supabaseUpsertOffer(id, input, client, shopId);
   return localUpsertOffer(id, input);
 }
 

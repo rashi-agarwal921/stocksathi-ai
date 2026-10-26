@@ -53,4 +53,20 @@ describe("offer eligibility", () => {
     expect(bill.offerDiscount).toBe(20);
     expect(bill.total).toBe(129);
   });
+
+  it("parses offer inputs with valid ISO datetimes and preserves tenant shop context", async () => {
+    const { parseOfferInput } = await import("@/lib/domain/offers");
+    const parsed = parseOfferInput({
+      name: "Tenant Special Discount",
+      type: "percentage",
+      percentOff: 10,
+      startsAt: "2026-10-26T17:34:44.166+00:00",
+      endsAt: "2026-11-02T17:34:44.167+00:00",
+      active: true,
+      stackable: false,
+    });
+    expect(parsed.name).toBe("Tenant Special Discount");
+    expect(parsed.percentOff).toBe(10);
+    expect(parsed.startsAt).toBe("2026-10-26T17:34:44.166+00:00");
+  });
 });

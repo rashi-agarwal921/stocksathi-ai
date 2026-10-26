@@ -12,8 +12,8 @@ export const offerInputSchema = z
     getQty: z.number().int().positive().optional().nullable(),
     appliesToProductId: z.string().uuid().optional().nullable(),
     minPurchase: z.number().finite().min(0).optional().nullable(),
-    startsAt: z.string().datetime(),
-    endsAt: z.string().datetime(),
+    startsAt: z.string().refine((val) => !isNaN(Date.parse(val)), "Invalid startsAt datetime"),
+    endsAt: z.string().refine((val) => !isNaN(Date.parse(val)), "Invalid endsAt datetime"),
     active: z.boolean(),
     stackable: z.boolean().default(false),
   })

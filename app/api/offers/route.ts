@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   try {
     const session = await requireAuth(request);
     const body = await readJson(request);
-    await upsertOffer(null, body, session.supabaseClient);
+    await upsertOffer(null, body, session.supabaseClient, session.shop.id);
     return Response.json({ offers: (await getState(session.supabaseClient)).offers }, { status: 201 });
   } catch (error) {
     return jsonError(error);
