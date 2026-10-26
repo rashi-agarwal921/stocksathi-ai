@@ -4,12 +4,12 @@ import { requireAuth } from "@/lib/auth/session";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const { searchParams } = new URL(request.url);
     const q = (searchParams.get("q") ?? "").trim().toLowerCase();
     const category = searchParams.get("category");
     const status = searchParams.get("status") ?? "active";
-    const state = await getState();
+    const state = await getState(session.supabaseClient);
     let products = state.products;
     if (status !== "all") products = products.filter((product) => product.status === status);
     if (category && category !== "all") products = products.filter((product) => product.category === category);
@@ -26,10 +26,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const body = await readJson(request);
-    await createProduct(body);
-    const state = await getState();
+    await createProduct(body, session.supabaseClient);
+    const state = await getState(session.supabaseClient);
     return Response.json({ products: state.products }, { status: 201 });
   } catch (error) {
     return jsonError(error);

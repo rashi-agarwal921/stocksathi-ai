@@ -4,11 +4,11 @@ import { requireAuth } from "@/lib/auth/session";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const { id } = await context.params;
     const body = await readJson(request);
-    await updateProduct(id, body);
-    return Response.json({ products: (await getState()).products });
+    await updateProduct(id, body, session.supabaseClient);
+    return Response.json({ products: (await getState(session.supabaseClient)).products });
   } catch (error) {
     return jsonError(error);
   }
@@ -16,9 +16,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const { id } = await context.params;
-    await archiveProduct(id);
+    await archiveProduct(id, session.supabaseClient);
     return Response.json({ ok: true });
   } catch (error) {
     return jsonError(error);

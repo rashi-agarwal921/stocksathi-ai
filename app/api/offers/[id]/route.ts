@@ -4,11 +4,11 @@ import { requireAuth } from "@/lib/auth/session";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const { id } = await context.params;
     const body = await readJson(request);
-    await upsertOffer(id, body);
-    return Response.json({ offers: (await getState()).offers });
+    await upsertOffer(id, body, session.supabaseClient);
+    return Response.json({ offers: (await getState(session.supabaseClient)).offers });
   } catch (error) {
     return jsonError(error);
   }

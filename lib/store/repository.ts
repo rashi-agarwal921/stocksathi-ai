@@ -29,6 +29,8 @@ import {
   supabaseUpsertOffer,
 } from "./supabase-store";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 export function persistenceMode(): "supabase" | "local" {
   if (isSupabaseConfigured()) {
     return "supabase";
@@ -42,27 +44,27 @@ export function persistenceMode(): "supabase" | "local" {
   return "local";
 }
 
-export async function getState(): Promise<AppState> {
-  return persistenceMode() === "supabase" ? getSupabaseState() : getLocalState();
+export async function getState(client?: SupabaseClient): Promise<AppState> {
+  return persistenceMode() === "supabase" ? getSupabaseState(client) : getLocalState();
 }
 
-export async function createProduct(input: unknown) {
-  if (persistenceMode() === "supabase") return supabaseCreateProduct(input);
+export async function createProduct(input: unknown, client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseCreateProduct(input, client);
   return localCreateProduct(input);
 }
 
-export async function updateProduct(id: string, input: unknown) {
-  if (persistenceMode() === "supabase") return supabaseUpdateProduct(id, input);
+export async function updateProduct(id: string, input: unknown, client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseUpdateProduct(id, input, client);
   return localUpdateProduct(id, input);
 }
 
-export async function archiveProduct(id: string) {
-  if (persistenceMode() === "supabase") return supabaseArchiveProduct(id);
+export async function archiveProduct(id: string, client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseArchiveProduct(id, client);
   return localArchiveProduct(id);
 }
 
-export async function restoreProduct(id: string) {
-  if (persistenceMode() === "supabase") return supabaseRestoreProduct(id);
+export async function restoreProduct(id: string, client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseRestoreProduct(id, client);
   return localRestoreProduct(id);
 }
 
@@ -71,8 +73,9 @@ export async function adjustStock(
   type: "purchase" | "adjustment",
   quantity: number,
   reason: string,
+  client?: SupabaseClient,
 ) {
-  if (persistenceMode() === "supabase") return supabaseAdjustStock(productId, type, quantity, reason);
+  if (persistenceMode() === "supabase") return supabaseAdjustStock(productId, type, quantity, reason, client);
   return localAdjustStock(productId, type, quantity, reason);
 }
 
@@ -83,13 +86,13 @@ export async function reverseMovement(movementId: string, reason: string) {
   return localReverseMovement(movementId, reason);
 }
 
-export async function upsertOffer(id: string | null, input: unknown) {
-  if (persistenceMode() === "supabase") return supabaseUpsertOffer(id, input);
+export async function upsertOffer(id: string | null, input: unknown, client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseUpsertOffer(id, input, client);
   return localUpsertOffer(id, input);
 }
 
-export async function previewBill(input: Omit<BillInput, "idempotencyKey">) {
-  const state = await getState();
+export async function previewBill(input: Omit<BillInput, "idempotencyKey">, client?: SupabaseClient) {
+  const state = await getState(client);
   const bill = computeBill(state.products, state.offers, input);
   return {
     ...bill,
@@ -97,8 +100,8 @@ export async function previewBill(input: Omit<BillInput, "idempotencyKey">) {
   };
 }
 
-export async function completeSale(input: BillInput) {
-  if (persistenceMode() === "supabase") return supabaseFinalizeSale(input);
+export async function completeSale(input: BillInput, client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseFinalizeSale(input, client);
   const result = await localFinalizeSale(input);
   return { sale: result.sale, items: result.items, replayed: result.replayed };
 }
@@ -108,28 +111,29 @@ export async function returnItems(
   quantities: { productId: string; quantity: number }[],
   reason: string,
   idempotencyKey?: string,
+  client?: SupabaseClient,
 ) {
-  if (persistenceMode() === "supabase") return supabaseReturn(saleId, quantities, reason);
+  if (persistenceMode() === "supabase") return supabaseReturn(saleId, quantities, reason, client);
   return localReturn(saleId, quantities, reason, idempotencyKey);
 }
 
-export async function saveSettings(settings: AppState["settings"]) {
-  if (persistenceMode() === "supabase") return supabaseUpdateSettings(settings);
+export async function saveSettings(settings: AppState["settings"], client?: SupabaseClient) {
+  if (persistenceMode() === "supabase") return supabaseUpdateSettings(settings, client);
   return localUpdateSettings(settings);
 }
 
-export async function getDashboard() {
-  const state = await getState();
+export async function getDashboard(client?: SupabaseClient) {
+  const state = await getState(client);
   return dashboardSummary(state);
 }
 
-export async function getSalesSummary(from?: string, to?: string) {
-  const state = await getState();
+export async function getSalesSummary(from?: string, to?: string, client?: SupabaseClient) {
+  const state = await getState(client);
   return { ...salesReport(state, from, to), sales: state.sales, items: state.saleItems };
 }
 
-export async function getAssistantFacts() {
-  const state = await getState();
+export async function getAssistantFacts(client?: SupabaseClient) {
+  const state = await getState(client);
   return assistantFacts(state);
 }
 
@@ -140,8 +144,8 @@ export async function resetDemoData() {
   return resetLocalDemoData();
 }
 
-export async function getSaleDetail(id: string) {
-  const state = await getState();
+export async function getSaleDetail(id: string, client?: SupabaseClient) {
+  const state = await getState(client);
   const sale = state.sales.find((entry) => entry.id === id);
   if (!sale) throw new DomainError("SALE_NOT_FOUND", "Bill was not found");
   return {

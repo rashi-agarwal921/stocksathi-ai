@@ -36,9 +36,9 @@ export async function getSupabaseState(client?: SupabaseClient): Promise<AppStat
   };
 }
 
-export async function supabaseCreateProduct(input: unknown) {
+export async function supabaseCreateProduct(input: unknown, client?: SupabaseClient) {
   const parsed = parseProductInput(input);
-  const supabase = getServiceClient();
+  const supabase = client ?? getServiceClient();
   const { error } = await supabase.rpc("create_product_with_opening_stock", {
     p_name: parsed.name,
     p_sku: parsed.sku,
@@ -57,9 +57,9 @@ export async function supabaseCreateProduct(input: unknown) {
   throwIf(error);
 }
 
-export async function supabaseUpdateProduct(id: string, input: unknown) {
+export async function supabaseUpdateProduct(id: string, input: unknown, client?: SupabaseClient) {
   const parsed = parseProductInput(input);
-  const supabase = getServiceClient();
+  const supabase = client ?? getServiceClient();
   const { error } = await supabase
     .from("products")
     .update({
@@ -81,8 +81,8 @@ export async function supabaseUpdateProduct(id: string, input: unknown) {
   throwIf(error);
 }
 
-export async function supabaseArchiveProduct(id: string) {
-  const supabase = getServiceClient();
+export async function supabaseArchiveProduct(id: string, client?: SupabaseClient) {
+  const supabase = client ?? getServiceClient();
   const { error } = await supabase
     .from("products")
     .update({ status: "archived", updated_at: new Date().toISOString() })
@@ -90,8 +90,8 @@ export async function supabaseArchiveProduct(id: string) {
   throwIf(error);
 }
 
-export async function supabaseRestoreProduct(id: string) {
-  const supabase = getServiceClient();
+export async function supabaseRestoreProduct(id: string, client?: SupabaseClient) {
+  const supabase = client ?? getServiceClient();
   const { error } = await supabase
     .from("products")
     .update({ status: "active", updated_at: new Date().toISOString() })
@@ -104,9 +104,10 @@ export async function supabaseAdjustStock(
   type: "purchase" | "adjustment",
   quantity: number,
   reason: string,
+  client?: SupabaseClient,
 ) {
   if (!reason.trim()) throw new DomainError("INVALID_ADJUSTMENT", "A reason is required");
-  const supabase = getServiceClient();
+  const supabase = client ?? getServiceClient();
   const { error } = await supabase.rpc("adjust_stock", {
     p_product_id: productId,
     p_type: type,
@@ -119,9 +120,9 @@ export async function supabaseAdjustStock(
   throwIf(error);
 }
 
-export async function supabaseUpsertOffer(id: string | null, input: unknown) {
+export async function supabaseUpsertOffer(id: string | null, input: unknown, client?: SupabaseClient) {
   const parsed = parseOfferInput(input);
-  const supabase = getServiceClient();
+  const supabase = client ?? getServiceClient();
   const payload = {
     name: parsed.name,
     type: parsed.type,
@@ -144,10 +145,10 @@ export async function supabaseUpsertOffer(id: string | null, input: unknown) {
   throwIf(error);
 }
 
-export async function supabaseFinalizeSale(input: BillInput) {
-  const state = await getSupabaseState();
+export async function supabaseFinalizeSale(input: BillInput, client?: SupabaseClient) {
+  const state = await getSupabaseState(client);
   const preview = computeBill(state.products, state.offers, input);
-  const supabase = getServiceClient();
+  const supabase = client ?? getServiceClient();
   const { data, error } = await supabase.rpc("finalize_sale", {
     p_idempotency_key: input.idempotencyKey,
     p_items: input.items,
@@ -182,8 +183,9 @@ export async function supabaseReturn(
   saleId: string,
   quantities: { productId: string; quantity: number }[],
   reason: string,
+  client?: SupabaseClient,
 ) {
-  const supabase = getServiceClient();
+  const supabase = client ?? getServiceClient();
   const { error } = await supabase.rpc("return_sale_items", {
     p_sale_id: saleId,
     p_items: quantities.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
@@ -192,8 +194,8 @@ export async function supabaseReturn(
   throwIf(error);
 }
 
-export async function supabaseUpdateSettings(settings: AppState["settings"]) {
-  const supabase = getServiceClient();
+export async function supabaseUpdateSettings(settings: AppState["settings"], client?: SupabaseClient) {
+  const supabase = client ?? getServiceClient();
   if (settings.shopId) {
     const { error } = await supabase.from("store_settings").upsert(
       {

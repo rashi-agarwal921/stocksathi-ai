@@ -4,8 +4,8 @@ import { requireAuth } from "@/lib/auth/session";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request);
-    const state = await getState();
+    const session = await requireAuth(request);
+    const state = await getState(session.supabaseClient);
     return Response.json({ offers: state.offers, products: state.products });
   } catch (error) {
     return jsonError(error);
@@ -14,10 +14,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const body = await readJson(request);
-    await upsertOffer(null, body);
-    return Response.json({ offers: (await getState()).offers }, { status: 201 });
+    await upsertOffer(null, body, session.supabaseClient);
+    return Response.json({ offers: (await getState(session.supabaseClient)).offers }, { status: 201 });
   } catch (error) {
     return jsonError(error);
   }

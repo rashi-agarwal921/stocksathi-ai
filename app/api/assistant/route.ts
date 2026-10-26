@@ -4,9 +4,9 @@ import { requireAuth } from "@/lib/auth/session";
 
 export async function POST(request: Request) {
   try {
-    await requireAuth(request);
+    const session = await requireAuth(request);
     const body = await readJson(request);
-    return Response.json(await answerAssistantQuestion(String(body.question ?? "")));
+    return Response.json(await answerAssistantQuestion(String(body.question ?? ""), session.supabaseClient));
   } catch (error) {
     return jsonError(error);
   }

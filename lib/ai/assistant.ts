@@ -1,5 +1,6 @@
 import { assistantFacts } from "../domain/summaries";
 import { getState } from "../store/repository";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export function isAiConfigured() {
   return Boolean(process.env.OPENAI_API_KEY);
@@ -68,7 +69,7 @@ function factsToAnswer(question: string, facts: ReturnType<typeof assistantFacts
   return lines.join("\n");
 }
 
-export async function answerAssistantQuestion(question: string) {
+export async function answerAssistantQuestion(question: string, client?: SupabaseClient) {
   const trimmed = question.trim();
   if (!trimmed) {
     return {
@@ -78,7 +79,7 @@ export async function answerAssistantQuestion(question: string) {
     };
   }
 
-  const state = await getState();
+  const state = await getState(client);
   const facts = assistantFacts(state);
   const grounded = factsToAnswer(trimmed, facts);
 

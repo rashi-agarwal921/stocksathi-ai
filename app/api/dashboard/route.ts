@@ -4,8 +4,8 @@ import { requireAuth } from "@/lib/auth/session";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request);
-    return Response.json(await getDashboard());
+    const session = await requireAuth(request);
+    return Response.json(await getDashboard(session.supabaseClient));
   } catch (error) {
     return jsonError(error);
   }

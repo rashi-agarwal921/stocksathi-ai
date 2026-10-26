@@ -110,11 +110,52 @@ export async function resolveSession(request?: Request): Promise<SessionContext 
   const user = userData.user;
 
   // Resolve user's shop using user-scoped client
-  const { data: shopData, error: shopError } = await userClient
+  let { data: shopData, error: shopError } = await userClient
     .from("shops")
     .select("id, name")
     .eq("owner_id", user.id)
     .maybeSingle();
+
+  // If userClient couldn't find a shop (e.g. RLS timing or missing table record),
+  // check with privileged service client or safely auto-provision one without duplicates
+  if (shopError || !shopData) {
+    try {
+      const { getServiceClient } = await import("@/lib/supabase/server");
+      const serviceClient = getServiceClient();
+      const lookup = await serviceClient
+        .from("shops")
+        .select("id, name")
+        .eq("owner_id", user.id)
+        .maybeSingle();
+
+      if (lookup.data) {
+        shopData = lookup.data;
+        shopError = null;
+      } else {
+        // Genuinely missing shop: provision default shop for this authenticated user
+        const defaultName = (user.email?.split("@")[0] || "My Store") + " Store";
+        const insertRes = await serviceClient
+          .from("shops")
+          .insert({
+            owner_id: user.id,
+            name: defaultName,
+          })
+          .select("id, name")
+          .single();
+
+        if (insertRes.data) {
+          shopData = insertRes.data;
+          shopError = null;
+          await serviceClient.from("store_settings").insert({
+            shop_id: insertRes.data.id,
+            store_name: defaultName,
+          });
+        }
+      }
+    } catch {
+      // Continue with whatever shopData was found
+    }
+  }
 
   if (shopError || !shopData) {
     // User is authenticated in Supabase Auth, but does not own a registered shop yet
