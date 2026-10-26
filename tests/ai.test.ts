@@ -95,4 +95,72 @@ describe("AI Assistant behavior and safety", () => {
       delete process.env.OPENAI_API_KEY;
     }
   });
+
+  it("successfully parses Google Gemini free-tier API response when GEMINI_API_KEY is provided", async () => {
+    const originalFetch = global.fetch;
+    process.env.GEMINI_API_KEY = "test-gemini-free-key";
+
+    global.fetch = async (url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes("generativelanguage.googleapis.com")) {
+        expect(urlStr).toContain("models/gemini-1.5-flash:generateContent");
+        expect(urlStr).toContain("key=test-gemini-free-key");
+        const opts = options as { body?: string };
+        const body = JSON.parse(opts.body || "{}");
+        expect(body.systemInstruction?.parts?.[0]?.text).toContain("StockSathi AI");
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: "Gemini Free-Tier: Rice is currently below threshold." }],
+                },
+              },
+            ],
+          }),
+        } as unknown as Response;
+      }
+      return originalFetch(url, options);
+    };
+
+    try {
+      const result = await answerAssistantQuestion("Which products are low on stock?");
+      expect(result.configured).toBe(true);
+      expect(result.usedModel).toBe(true);
+      expect(result.answer).toBe("Gemini Free-Tier: Rice is currently below threshold.");
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
+
+  it("handles Gemini free quota exhaustion (429) cleanly with ₹0 grounded store data", async () => {
+    const originalFetch = global.fetch;
+    process.env.GEMINI_API_KEY = "test-gemini-free-key";
+
+    global.fetch = async (url) => {
+      if (String(url).includes("generativelanguage.googleapis.com")) {
+        return {
+          ok: false,
+          status: 429,
+          statusText: "RESOURCE_EXHAUSTED",
+        } as unknown as Response;
+      }
+      return originalFetch(url);
+    };
+
+    try {
+      const result = await answerAssistantQuestion("Which products are low on stock?");
+      expect(result.configured).toBe(true);
+      expect(result.usedModel).toBe(false);
+      expect(result.answer).toContain("stock");
+      expect(result.answer).not.toContain("429");
+      expect(result.answer).not.toContain("RESOURCE_EXHAUSTED");
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.GEMINI_API_KEY;
+    }
+  });
 });
