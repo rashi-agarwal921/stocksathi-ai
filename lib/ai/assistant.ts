@@ -143,22 +143,27 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
         };
         const text = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (text) {
+          console.info(`[Assistant] Successfully served response via Google Gemini (${model}) with usedModel=true`);
           return {
             answer: text,
             configured: true,
             usedModel: true,
+            provider: "gemini",
           };
         }
+      } else {
+        console.warn(`[Assistant] Google Gemini (${model}) responded with status ${response.status}. Falling back to verified store facts.`);
       }
       // If Gemini quota exhausted (429) or error, fall through cleanly to grounded database facts
-    } catch {
-      // Network failure or timeout: fallback directly to grounded
+    } catch (err) {
+      console.warn(`[Assistant] Google Gemini request failed (${err instanceof Error ? err.message : "network error"}). Falling back to verified store facts.`);
     }
   }
 
   // 2. OpenAI fallback if configured
   if (process.env.OPENAI_API_KEY) {
     try {
+      const model = process.env.OPENAI_MODEL ?? "gpt-4o-mini";
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);
 
@@ -170,7 +175,7 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
           Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
         },
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
+          model,
           temperature: 0.1,
           messages: [
             {
@@ -194,22 +199,28 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
         };
         const text = payload.choices?.[0]?.message?.content?.trim();
         if (text) {
+          console.info(`[Assistant] Successfully served response via OpenAI (${model}) with usedModel=true`);
           return {
             answer: text,
             configured: true,
             usedModel: true,
+            provider: "openai",
           };
         }
+      } else {
+        console.warn(`[Assistant] OpenAI (${model}) responded with status ${response.status}. Falling back to verified store facts.`);
       }
-    } catch {
-      // Fall through to grounded
+    } catch (err) {
+      console.warn(`[Assistant] OpenAI request failed (${err instanceof Error ? err.message : "network error"}). Falling back to verified store facts.`);
     }
   }
 
   // 3. Guaranteed ₹0 Fallback using verified store data from Supabase
+  console.info("[Assistant] Served response using verified store database facts (usedModel=false, ₹0 cost).");
   return {
     answer: grounded,
-    configured: true,
+    configured: isAiConfigured(),
     usedModel: false,
+    provider: "database_facts",
   };
 }
