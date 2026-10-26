@@ -29,4 +29,44 @@ describe("AI Assistant behavior and safety", () => {
     expect(result.answer).toContain("Ask a question");
     expect(result.usedModel).toBe(false);
   });
+
+  it("successfully parses OpenAI chat completion payload when API key is provided", async () => {
+    const originalFetch = global.fetch;
+    process.env.OPENAI_API_KEY = "sk-test-valid-key";
+    
+    // Mock successful OpenAI response
+    global.fetch = async (url, options) => {
+      const opts = options as { method?: string; headers?: Record<string, string>; body?: string };
+      if (typeof url === "string" && url.includes("/chat/completions")) {
+        expect(opts.headers?.Authorization).toBe("Bearer sk-test-valid-key");
+        const body = JSON.parse(opts.body || "{}");
+        expect(body.model).toBe("gpt-4o-mini");
+        expect(body.messages.length).toBe(2);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: "Current low stock alert: Basmati Rice is below minimum threshold.",
+                },
+              },
+            ],
+          }),
+        } as unknown as Response;
+      }
+      return originalFetch(url, options);
+    };
+
+    try {
+      const result = await answerAssistantQuestion("Which products are low on stock?");
+      expect(result.configured).toBe(true);
+      expect(result.usedModel).toBe(true);
+      expect(result.answer).toBe("Current low stock alert: Basmati Rice is below minimum threshold.");
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.OPENAI_API_KEY;
+    }
+  });
 });
