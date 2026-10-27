@@ -7,9 +7,12 @@ export const AUTH_COOKIE_NAME = "stocksathi_auth_token";
 const PUBLIC_PATHS = [
   "/login",
   "/signup",
+  "/auth/callback",
+  "/auth/confirm",
   "/api/auth/login",
   "/api/auth/signup",
   "/api/auth/session",
+  "/api/auth/resend-confirmation",
   "/api/status",
 ];
 

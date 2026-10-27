@@ -59,18 +59,25 @@ export async function POST(request: Request) {
 
     const supabase = createClient(url, anonKey, { auth: { persistSession: false } });
     
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
     // Register user through genuine Supabase Auth signUp
     const signUpResult = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { shopName },
+        emailRedirectTo: siteUrl ? `${siteUrl}/auth/callback` : undefined,
       },
     });
 
     if (signUpResult.error) {
       const msg = signUpResult.error.message;
-      const isRateLimit = msg.toLowerCase().includes("rate limit") || msg.toLowerCase().includes("too many requests");
+      const isRateLimit =
+        signUpResult.error.status === 429 ||
+        msg.toLowerCase().includes("rate limit") ||
+        msg.toLowerCase().includes("too many requests") ||
+        msg.toLowerCase().includes("security purposes");
+
       return Response.json(
         {
           error: isRateLimit
@@ -93,6 +100,21 @@ export async function POST(request: Request) {
     const authUser = signUpResult.data.user;
     const authSession = signUpResult.data.session;
     const userId = authUser.id;
+
+    // Check if user already exists (identities array is empty in Supabase when user is already registered)
+    // To prevent account enumeration while remaining secure:
+    if (authUser.identities && authUser.identities.length === 0) {
+      return Response.json(
+        {
+          message:
+            "If an account with this email does not exist, a confirmation link has been sent. If you already have an account, please sign in.",
+          requiresEmailConfirmation: true,
+          email,
+          user: { id: userId, email: authUser.email },
+        },
+        { status: 201 },
+      );
+    }
 
     // Check if Supabase Email Confirmation is enabled:
     // When "Confirm email" is enabled in Supabase Dashboard, signUp succeeds but returns no session.

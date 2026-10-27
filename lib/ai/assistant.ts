@@ -13,7 +13,7 @@ export function getAiProviderStatus() {
     configured: hasGemini || hasOpenAi,
     activeProvider: hasGemini ? "gemini" : hasOpenAi ? "openai" : "database_facts",
     geminiConfigured: hasGemini,
-    geminiModel: process.env.GEMINI_MODEL ?? "gemini-1.5-flash",
+    geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.0-flash",
     openaiConfigured: hasOpenAi,
     isFreeTierEligible: true,
   };
@@ -106,70 +106,95 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
     };
   }
 
-  // 1. Prioritize Google Gemini (Eligible Free-Tier: gemini-1.5-flash / gemini-2.0-flash)
+  // 1. Prioritize Google Gemini (Eligible Free-Tier: gemini-2.0-flash / gemini-2.5-flash / gemini-1.5-flash)
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
-    try {
-      const model = process.env.GEMINI_MODEL ?? "gemini-1.5-flash";
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
+    // Model candidates: explicit GEMINI_MODEL env var, followed by active free-tier flash variants
+    const primaryModel = process.env.GEMINI_MODEL ?? "gemini-2.0-flash";
+    const modelCandidates = Array.from(
+      new Set([primaryModel, "gemini-2.0-flash", "gemini-2.5-flash", "gemini-1.5-flash"])
+    );
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
-      const response = await fetch(endpoint, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: "You are StockSathi AI, a read-only grocery store assistant. You must ONLY answer questions based on the verified store facts provided. Never invent or hallucinate stock levels, prices, expiry dates, or sales figures. If asked to finalize a sale, deduct inventory, or change prices, decline and explain you are read-only. Keep answers concise, clear, and helpful.",
-              },
-            ],
-          },
-          contents: [
-            {
-              role: "user",
+    for (const model of modelCandidates) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: {
               parts: [
                 {
-                  text: `VERIFIED STORE FACTS (JSON):\n${JSON.stringify(facts, null, 2)}\n\nUSER QUESTION: ${trimmed}`,
+                  text: "You are StockSathi AI, a read-only grocery store assistant. You must ONLY answer questions based on the verified store facts provided. Never invent or hallucinate stock levels, prices, expiry dates, or sales figures. If asked to finalize a sale, deduct inventory, or change prices, decline and explain you are read-only. Keep answers concise, clear, and helpful.",
                 },
               ],
             },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 1024,
-          },
-        }),
-      });
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: `VERIFIED STORE FACTS (JSON):\n${JSON.stringify(facts, null, 2)}\n\nUSER QUESTION: ${trimmed}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 1024,
+            },
+          }),
+        });
 
-      clearTimeout(timeoutId);
+        clearTimeout(timeoutId);
 
-      if (response.ok) {
-        const payload = (await response.json()) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{ text?: string }>;
-            };
-          }>;
-        };
-        const text = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) {
-          console.info(`[Assistant] Successfully served response via Google Gemini (${model}) with usedModel=true`);
-          return {
-            answer: text,
-            configured: true,
-            usedModel: true,
-            provider: "gemini",
+        if (response.ok) {
+          const payload = (await response.json()) as {
+            candidates?: Array<{
+              content?: {
+                parts?: Array<{ text?: string }>;
+              };
+            }>;
           };
+          const text = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (text) {
+            console.info(`[Assistant] Successfully served response via Google Gemini (${model}) with usedModel=true`);
+            return {
+              answer: text,
+              configured: true,
+              usedModel: true,
+              provider: "gemini",
+            };
+          }
+        } else {
+          // Log sanitized diagnostic details without exposing the key or sensitive information
+          let errorBodySnippet = "";
+          try {
+            const errJson = await response.json();
+            errorBodySnippet = errJson?.error?.message ? `: ${errJson.error.message}` : "";
+          } catch {
+            // Non-JSON body
+          }
+          console.warn(
+            `[Assistant] Google Gemini (${model}) responded with HTTP ${response.status}${errorBodySnippet}.`
+          );
+
+          // If 404 (model not found/retired) or 400 (unsupported model), try the next candidate model
+          if (response.status === 404 || response.status === 400) {
+            continue;
+          }
+          // If 429 (quota exhausted) or 403 (restricted key), break and fallback cleanly to store facts
+          break;
         }
-      } else {
-        console.warn(`[Assistant] Google Gemini (${model}) responded with status ${response.status}. Falling back to verified store facts.`);
+      } catch (err) {
+        console.warn(
+          `[Assistant] Google Gemini (${model}) request failed (${err instanceof Error ? err.message : "network error"}).`
+        );
       }
-      // If Gemini quota exhausted (429) or error, fall through cleanly to grounded database facts
-    } catch (err) {
-      console.warn(`[Assistant] Google Gemini request failed (${err instanceof Error ? err.message : "network error"}). Falling back to verified store facts.`);
     }
   }
 

@@ -103,7 +103,7 @@ describe("AI Assistant behavior and safety", () => {
     global.fetch = async (url, options) => {
       const urlStr = String(url);
       if (urlStr.includes("generativelanguage.googleapis.com")) {
-        expect(urlStr).toContain("models/gemini-1.5-flash:generateContent");
+        expect(urlStr).toContain("models/gemini-2.0-flash:generateContent");
         expect(urlStr).toContain("key=test-gemini-free-key");
         const opts = options as { body?: string };
         const body = JSON.parse(opts.body || "{}");
@@ -133,6 +133,59 @@ describe("AI Assistant behavior and safety", () => {
     } finally {
       global.fetch = originalFetch;
       delete process.env.GEMINI_API_KEY;
+    }
+  });
+
+  it("transparently falls back to next candidate model if a model is retired or returns 404", async () => {
+    const originalFetch = global.fetch;
+    process.env.GEMINI_API_KEY = "test-gemini-free-key";
+    process.env.GEMINI_MODEL = "gemini-1.5-flash"; // simulate deprecated model configured
+
+    const requestedModels: string[] = [];
+
+    global.fetch = async (url, options) => {
+      const urlStr = String(url);
+      if (urlStr.includes("generativelanguage.googleapis.com")) {
+        if (urlStr.includes("gemini-1.5-flash")) {
+          requestedModels.push("gemini-1.5-flash");
+          return {
+            ok: false,
+            status: 404,
+            statusText: "Not Found",
+            json: async () => ({ error: { message: "models/gemini-1.5-flash is not found for API version v1beta" } }),
+          } as unknown as Response;
+        }
+        if (urlStr.includes("gemini-2.0-flash")) {
+          requestedModels.push("gemini-2.0-flash");
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              candidates: [
+                {
+                  content: {
+                    parts: [{ text: "Gemini 2.0 Flash: Verified stock answers." }],
+                  },
+                },
+              ],
+            }),
+          } as unknown as Response;
+        }
+      }
+      return originalFetch(url, options);
+    };
+
+    try {
+      const result = await answerAssistantQuestion("Which products are low on stock?");
+      expect(requestedModels).toContain("gemini-1.5-flash");
+      expect(requestedModels).toContain("gemini-2.0-flash");
+      expect(result.configured).toBe(true);
+      expect(result.usedModel).toBe(true);
+      expect(result.answer).toBe("Gemini 2.0 Flash: Verified stock answers.");
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.GEMINI_MODEL;
     }
   });
 
@@ -181,7 +234,7 @@ describe("AI Assistant behavior and safety", () => {
     expect(withGemini.configured).toBe(true);
     expect(withGemini.activeProvider).toBe("gemini");
     expect(withGemini.geminiConfigured).toBe(true);
-    expect(withGemini.geminiModel).toBe("gemini-1.5-flash");
+    expect(withGemini.geminiModel).toBe("gemini-2.0-flash");
     expect(withGemini.isFreeTierEligible).toBe(true);
     // Never expose the key string
     expect(JSON.stringify(withGemini)).not.toContain("test-secret-value-12345");

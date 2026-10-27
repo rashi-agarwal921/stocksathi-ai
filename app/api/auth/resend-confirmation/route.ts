@@ -14,6 +14,15 @@ export async function POST(request: Request) {
       );
     }
 
+    // Basic email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return Response.json(
+        { error: "Please provide a valid email address", code: "INVALID_INPUT" },
+        { status: 400 },
+      );
+    }
+
     if (persistenceMode() === "local") {
       return Response.json({
         message: "Email confirmation is not required in local development mode.",
@@ -30,20 +39,43 @@ export async function POST(request: Request) {
     }
 
     const supabase = createClient(url, anonKey, { auth: { persistSession: false } });
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
     const { error } = await supabase.auth.resend({
       type: "signup",
       email,
+      options: {
+        emailRedirectTo: siteUrl ? `${siteUrl}/auth/callback` : undefined,
+      },
     });
 
     if (error) {
-      return Response.json(
-        { error: error.message || "Failed to resend confirmation email", code: "RESEND_FAILED" },
-        { status: 400 },
-      );
+      const msg = error.message || "";
+      const isRateLimit =
+        error.status === 429 ||
+        msg.toLowerCase().includes("rate limit") ||
+        msg.toLowerCase().includes("security purposes") ||
+        msg.toLowerCase().includes("too many requests");
+
+      if (isRateLimit) {
+        return Response.json(
+          {
+            error:
+              "Email rate limit exceeded. Supabase limits email dispatch on the free tier. Please wait before requesting another email.",
+            code: "EMAIL_RATE_LIMIT",
+            rateLimited: true,
+          },
+          { status: 429 },
+        );
+      }
+
+      // Supabase returns 400 or other errors if user is not found or already confirmed.
+      // To prevent account enumeration while remaining informative:
+      // If error is NOT a rate limit, return a uniform safe confirmation response.
+      console.warn(`[Auth Resend] Resend note for ${email}: ${msg}`);
     }
 
     return Response.json({
-      message: "Confirmation email resent successfully. Please check your inbox and spam folder.",
+      message: "If an unconfirmed account exists with this email, a confirmation link has been sent. Please check your inbox and spam folder.",
     });
   } catch (error) {
     return jsonError(error);

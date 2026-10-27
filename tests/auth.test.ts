@@ -164,16 +164,38 @@ describe("authentication and shop-wise authorization", () => {
     process.env = originalEnv;
   });
 
-  it("verifies signup response structure strictly preserves unconfirmed state until email verification", () => {
-    // Contract check: verify that an unconfirmed signup response mandates requiresEmailConfirmation and no token
-    const sampleUnconfirmedSignupPayload = {
-      message: "Account registered successfully! Please check your email to confirm your account before signing in.",
-      requiresEmailConfirmation: true,
-      email: "probe@example.com",
-      user: { id: "test-user-uuid", email: "probe@example.com" },
-    };
+  it("resend-confirmation endpoint works unauthenticated and handles invalid email formats", async () => {
+    const { POST: resendHandler } = await import("@/app/api/auth/resend-confirmation/route");
 
-    expect(sampleUnconfirmedSignupPayload.requiresEmailConfirmation).toBe(true);
-    expect((sampleUnconfirmedSignupPayload as Record<string, unknown>).token).toBeUndefined();
+    // Invalid email returns 400
+    const req = new Request("http://localhost:3000/api/auth/resend-confirmation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "notanemail" }),
+    });
+
+    const res = await resendHandler(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.code).toBe("INVALID_INPUT");
+  });
+
+  it("resend-confirmation endpoint executes without auth token and responds with uniform success or rate limit", async () => {
+    const { POST: resendHandler } = await import("@/app/api/auth/resend-confirmation/route");
+
+    // Valid email without any authorization header or cookie
+    const req = new Request("http://localhost:3000/api/auth/resend-confirmation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "user@example.com" }),
+    });
+
+    const res = await resendHandler(req);
+    // In local mode or mock, returns 200 message; never 401 UNAUTHENTICATED
+    expect(res.status).not.toBe(401);
+    expect([200, 429, 503]).toContain(res.status);
+    const data = await res.json();
+    expect(data.message || data.error).toBeDefined();
   });
 });
+
