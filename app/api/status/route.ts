@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
     try {
-      const probeModel = process.env.GEMINI_MODEL ?? "gemini-2.0-flash";
+      const probeModel = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000);
       const probeRes = await fetch(

@@ -103,7 +103,7 @@ describe("AI Assistant behavior and safety", () => {
     global.fetch = async (url, options) => {
       const urlStr = String(url);
       if (urlStr.includes("generativelanguage.googleapis.com")) {
-        expect(urlStr).toContain("models/gemini-2.0-flash:generateContent");
+        expect(urlStr).toContain("models/gemini-3.8-flash:generateContent");
         expect(urlStr).toContain("key=test-gemini-free-key");
         const opts = options as { body?: string };
         const body = JSON.parse(opts.body || "{}");
@@ -139,24 +139,24 @@ describe("AI Assistant behavior and safety", () => {
   it("transparently falls back to next candidate model if a model is retired or returns 404", async () => {
     const originalFetch = global.fetch;
     process.env.GEMINI_API_KEY = "test-gemini-free-key";
-    process.env.GEMINI_MODEL = "gemini-1.5-flash"; // simulate deprecated model configured
+    process.env.GEMINI_MODEL = "gemini-2.0-flash"; // simulate retired model configured
 
     const requestedModels: string[] = [];
 
     global.fetch = async (url, options) => {
       const urlStr = String(url);
       if (urlStr.includes("generativelanguage.googleapis.com")) {
-        if (urlStr.includes("gemini-1.5-flash")) {
-          requestedModels.push("gemini-1.5-flash");
+        if (urlStr.includes("gemini-2.0-flash")) {
+          requestedModels.push("gemini-2.0-flash");
           return {
             ok: false,
             status: 404,
             statusText: "Not Found",
-            json: async () => ({ error: { message: "models/gemini-1.5-flash is not found for API version v1beta" } }),
+            json: async () => ({ error: { message: "models/gemini-2.0-flash is not found for API version v1beta" } }),
           } as unknown as Response;
         }
-        if (urlStr.includes("gemini-2.0-flash")) {
-          requestedModels.push("gemini-2.0-flash");
+        if (urlStr.includes("gemini-3.8-flash")) {
+          requestedModels.push("gemini-3.8-flash");
           return {
             ok: true,
             status: 200,
@@ -164,7 +164,7 @@ describe("AI Assistant behavior and safety", () => {
               candidates: [
                 {
                   content: {
-                    parts: [{ text: "Gemini 2.0 Flash: Verified stock answers." }],
+                    parts: [{ text: "Gemini 3.8 Flash: Verified stock answers." }],
                   },
                 },
               ],
@@ -177,11 +177,11 @@ describe("AI Assistant behavior and safety", () => {
 
     try {
       const result = await answerAssistantQuestion("Which products are low on stock?");
-      expect(requestedModels).toContain("gemini-1.5-flash");
       expect(requestedModels).toContain("gemini-2.0-flash");
+      expect(requestedModels).toContain("gemini-3.8-flash");
       expect(result.configured).toBe(true);
       expect(result.usedModel).toBe(true);
-      expect(result.answer).toBe("Gemini 2.0 Flash: Verified stock answers.");
+      expect(result.answer).toBe("Gemini 3.8 Flash: Verified stock answers.");
     } finally {
       global.fetch = originalFetch;
       delete process.env.GEMINI_API_KEY;
@@ -234,7 +234,7 @@ describe("AI Assistant behavior and safety", () => {
     expect(withGemini.configured).toBe(true);
     expect(withGemini.activeProvider).toBe("gemini");
     expect(withGemini.geminiConfigured).toBe(true);
-    expect(withGemini.geminiModel).toBe("gemini-2.0-flash");
+    expect(withGemini.geminiModel).toBe("gemini-3.8-flash");
     expect(withGemini.isFreeTierEligible).toBe(true);
     // Never expose the key string
     expect(JSON.stringify(withGemini)).not.toContain("test-secret-value-12345");

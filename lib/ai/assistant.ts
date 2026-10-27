@@ -13,7 +13,7 @@ export function getAiProviderStatus() {
     configured: hasGemini || hasOpenAi,
     activeProvider: hasGemini ? "gemini" : hasOpenAi ? "openai" : "database_facts",
     geminiConfigured: hasGemini,
-    geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.0-flash",
+    geminiModel: process.env.GEMINI_MODEL ?? "gemini-3.8-flash",
     openaiConfigured: hasOpenAi,
     isFreeTierEligible: true,
   };
@@ -106,13 +106,13 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
     };
   }
 
-  // 1. Prioritize Google Gemini (Eligible Free-Tier: gemini-2.0-flash / gemini-2.5-flash / gemini-1.5-flash)
+  // 1. Prioritize Google Gemini (Eligible Free-Tier: gemini-3.8-flash / gemini-2.5-flash / gemini-2.0-flash)
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
     // Model candidates: explicit GEMINI_MODEL env var, followed by active free-tier flash variants
-    const primaryModel = process.env.GEMINI_MODEL ?? "gemini-2.0-flash";
+    const primaryModel = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
     const modelCandidates = Array.from(
-      new Set([primaryModel, "gemini-2.0-flash", "gemini-2.5-flash", "gemini-1.5-flash"])
+      new Set([primaryModel, "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"])
     );
 
     for (const model of modelCandidates) {
