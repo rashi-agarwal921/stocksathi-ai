@@ -41,8 +41,10 @@ export function middleware(request: NextRequest) {
       : null;
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value || bearerToken;
 
+  const isGuestUI = request.cookies.get("stocksathi_guest_mode")?.value === "1";
+
   if (!token) {
-    // If it's an API route, return 401 JSON instead of redirecting HTML
+    // If it's an API route, return 401 JSON strictly. Guests never call protected server APIs.
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
         { error: "Authentication required to access this resource", code: "UNAUTHENTICATED" },
@@ -50,7 +52,12 @@ export function middleware(request: NextRequest) {
       );
     }
 
-    // For UI pages (like / or /pos or /products), redirect unauthenticated users to /login
+    // For UI pages: allow guest demo visitors to view UI pages in read/in-memory demo mode
+    if (isGuestUI) {
+      return NextResponse.next();
+    }
+
+    // For unauthenticated visitors without guest session, redirect to /login
     const loginUrl = new URL("/login", request.url);
     return NextResponse.redirect(loginUrl);
   }

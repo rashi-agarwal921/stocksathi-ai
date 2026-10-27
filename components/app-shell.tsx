@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import {
+  AlertTriangle,
   Bot,
   LayoutDashboard,
   Package,
@@ -13,7 +14,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { guestStore } from "@/lib/guest-store";
 
 const nav = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -30,6 +32,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [isGuest, setIsGuest] = useState(() => (typeof window !== "undefined" ? guestStore.isGuest() : false));
+
+  useEffect(() => {
+    const active = guestStore.isGuest();
+    const timer = setTimeout(() => {
+      setIsGuest(active);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [pathname]);
+
+  function handleExitGuest() {
+    guestStore.reset();
+    guestStore.setGuestActive(false);
+    setIsGuest(false);
+    router.push("/login");
+    router.refresh();
+  }
 
   const isAuthPage = pathname === "/login" || pathname === "/signup";
 
@@ -43,8 +62,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#f4f7f4] text-emerald-950">
+      {/* Persistent Guest Demo Banner */}
+      {isGuest && (
+        <div className="bg-amber-500 text-amber-950 px-4 py-2.5 text-xs sm:text-sm font-medium flex flex-wrap items-center justify-between shadow-sm sticky top-0 z-50 border-b border-amber-600">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-950" />
+            <span>
+              <strong>Guest Demo Mode:</strong> Changes are temporary in memory and will NOT be saved to any database. Data resets on refresh/exit.
+            </span>
+          </div>
+          <div className="flex items-center gap-3 mt-1 sm:mt-0">
+            <button
+              type="button"
+              onClick={handleExitGuest}
+              className="bg-amber-900 text-amber-50 hover:bg-amber-950 px-2.5 py-1 rounded text-xs font-semibold transition"
+            >
+              Exit Guest Demo
+            </button>
+            <Link
+              href="/login"
+              onClick={handleExitGuest}
+              className="underline text-amber-950 font-semibold text-xs hover:text-black"
+            >
+              Sign In to Save
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className="lg:hidden flex items-center justify-between border-b border-emerald-100 bg-[#10241c] px-4 py-3 text-white">
-        <p className="font-semibold">StockSathi AI</p>
+        <p className="font-semibold">StockSathi AI {isGuest && <span className="text-amber-300 text-xs ml-1">(Guest Demo)</span>}</p>
         <button type="button" onClick={() => setOpen((value) => !value)} className="rounded-md px-3 py-1 text-sm">
           Menu
         </button>
@@ -53,11 +100,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className={cn(
           "fixed inset-y-0 left-0 z-30 w-64 border-r border-emerald-900/40 bg-[#10241c] p-4 text-emerald-50 transition lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+          isGuest ? "top-10 lg:top-10" : "top-0",
         )}
       >
         <div className="mb-6 px-2">
           <p className="text-lg font-semibold tracking-tight">StockSathi AI</p>
-          <p className="text-xs text-emerald-200/80">Grocery POS & inventory</p>
+          <p className="text-xs text-emerald-200/80">
+            {isGuest ? "Guest Demo (Sample Data)" : "Grocery POS & inventory"}
+          </p>
         </div>
         <nav className="space-y-1">
           {nav.map((item) => {
@@ -82,20 +132,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mt-8 border-t border-emerald-900/60 pt-4 px-2 text-xs text-emerald-300/80">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              Store Active
+              <span className={cn("h-2 w-2 rounded-full", isGuest ? "bg-amber-400" : "bg-emerald-400")} />
+              {isGuest ? "Guest Session" : "Store Active"}
             </span>
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch("/api/auth/session", { method: "POST" });
-                router.push("/login");
-                router.refresh();
-              }}
-              className="text-emerald-200 hover:text-white underline cursor-pointer"
-            >
-              Sign Out
-            </button>
+            {isGuest ? (
+              <button
+                type="button"
+                onClick={handleExitGuest}
+                className="text-amber-200 hover:text-white underline cursor-pointer"
+              >
+                Exit Demo
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch("/api/auth/session", { method: "POST" });
+                  router.push("/login");
+                  router.refresh();
+                }}
+                className="text-emerald-200 hover:text-white underline cursor-pointer"
+              >
+                Sign Out
+              </button>
+            )}
           </div>
         </div>
       </aside>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { guestStore } from "@/lib/guest-store";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -14,6 +15,15 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [showGuestModal, setShowGuestModal] = useState(false);
+
+  function handleEnterGuest() {
+    guestStore.init();
+    guestStore.setGuestActive(true);
+    setShowGuestModal(false);
+    router.push("/");
+    router.refresh();
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -173,6 +183,44 @@ export default function SignupPage() {
             {loading ? "Creating Store..." : "Register Store"}
           </button>
         </form>
+
+        <div className="mt-4 pt-4 border-t border-emerald-900/10">
+          <button
+            type="button"
+            onClick={() => setShowGuestModal(true)}
+            className="w-full rounded-xl border border-amber-600/30 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 transition flex items-center justify-center gap-2"
+          >
+            <span>Continue as Guest</span>
+            <span className="text-xs bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded font-normal">Demo Mode</span>
+          </button>
+        </div>
+
+        {showGuestModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-emerald-900/10 animate-in fade-in zoom-in-95 duration-150">
+              <h2 className="text-lg font-bold text-emerald-950 mb-2">Guest Demo Mode</h2>
+              <p className="text-sm text-emerald-900/80 leading-relaxed mb-6">
+                You&apos;re entering Guest Demo Mode. Any changes you make, including products, stock, offers and bills, are temporary and will not be saved to your account or database. Your data will reset when you leave or refresh the demo. Log in or create an account to save your data.
+              </p>
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowGuestModal(false)}
+                  className="rounded-xl border border-emerald-900/20 px-4 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleEnterGuest}
+                  className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-emerald-700 transition"
+                >
+                  Continue as Guest
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="mt-6 border-t border-emerald-900/10 pt-4 text-center text-xs text-emerald-800/80">
           Already have an account?{" "}
