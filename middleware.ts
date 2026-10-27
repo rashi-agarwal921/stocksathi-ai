@@ -52,7 +52,20 @@ export function middleware(request: NextRequest) {
       );
     }
 
-    // For UI pages: allow guest demo visitors to view UI pages in read/in-memory demo mode
+    // For the root URL (/), always redirect unauthenticated visitors to /login.
+    // An existing guest session must not automatically enter the dashboard from /.
+    // Guest Demo requires an explicit choice ("Continue as Guest") on the login/signup page.
+    if (pathname === "/") {
+      const loginUrl = new URL("/login", request.url);
+      const response = NextResponse.redirect(loginUrl);
+      if (isGuestUI) {
+        // Clear stale guest cookie so a fresh session requires explicit entry
+        response.cookies.delete("stocksathi_guest_mode");
+      }
+      return response;
+    }
+
+    // For other UI pages: allow guest demo visitors who explicitly entered guest mode
     if (isGuestUI) {
       return NextResponse.next();
     }
