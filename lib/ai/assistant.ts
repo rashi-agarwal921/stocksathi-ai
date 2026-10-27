@@ -183,8 +183,8 @@ export async function answerAssistantQuestion(question: string, client?: Supabas
             `[Assistant] Google Gemini (${model}) responded with HTTP ${response.status}${errorBodySnippet}.`
           );
 
-          // If 404 (model not found/retired) or 400 (unsupported model), try the next candidate model
-          if (response.status === 404 || response.status === 400) {
+          // If 404 (model not found/retired), 400 (unsupported model), or 503 (temporary high demand spike), try next candidate
+          if (response.status === 404 || response.status === 400 || response.status === 503) {
             continue;
           }
           // If 429 (quota exhausted) or 403 (restricted key), break and fallback cleanly to store facts
