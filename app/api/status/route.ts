@@ -18,8 +18,15 @@ export async function GET(request: Request) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000);
       const probeRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${probeModel}?key=${geminiKey}`,
-        { signal: controller.signal }
+        `https://generativelanguage.googleapis.com/v1beta/models/${probeModel}:generateContent?key=${geminiKey}`,
+        {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "Hello" }] }],
+          }),
+        }
       );
       clearTimeout(timeoutId);
       if (probeRes.ok) {
