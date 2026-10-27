@@ -10,9 +10,45 @@ export async function GET(request: Request) {
     persistence = "unconfigured";
   }
 
+  let geminiDiagnostic: { status?: number; error?: string; modelAttempted?: string } | null = null;
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if (geminiKey) {
+    try {
+      const probeModel = process.env.GEMINI_MODEL ?? "gemini-2.0-flash";
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const probeRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${probeModel}?key=${geminiKey}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeoutId);
+      if (probeRes.ok) {
+        geminiDiagnostic = { status: probeRes.status, modelAttempted: probeModel };
+      } else {
+        let snippet = "";
+        try {
+          const probeJson = await probeRes.json();
+          snippet = probeJson?.error?.message ?? "";
+        } catch {
+          // ignore
+        }
+        geminiDiagnostic = {
+          status: probeRes.status,
+          error: snippet || probeRes.statusText,
+          modelAttempted: probeModel,
+        };
+      }
+    } catch (probeErr) {
+      geminiDiagnostic = {
+        error: probeErr instanceof Error ? probeErr.message : "network error",
+      };
+    }
+  }
+
   return Response.json({
     persistence,
     aiConfigured: isAiConfigured(),
     aiProvider: getAiProviderStatus(),
+    geminiDiagnostic,
   });
 }
