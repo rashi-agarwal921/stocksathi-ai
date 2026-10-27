@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     try {
       const probeModel = process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const timeoutId = setTimeout(() => controller.abort(), 9000);
       const probeRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${probeModel}:generateContent?key=${geminiKey}`,
         {
@@ -30,7 +30,13 @@ export async function GET(request: Request) {
       );
       clearTimeout(timeoutId);
       if (probeRes.ok) {
-        geminiDiagnostic = { status: probeRes.status, modelAttempted: probeModel };
+        const payload = await probeRes.json();
+        const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+        geminiDiagnostic = {
+          status: probeRes.status,
+          modelAttempted: probeModel,
+          success: Boolean(text),
+        };
       } else {
         let snippet = "";
         try {
